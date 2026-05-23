@@ -4,16 +4,18 @@
 
 @section('content')
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h2 class="fw-bold mb-1">{{ $ticket->ticket_number }}</h2>
-        <p class="text-muted mb-0">Ticket detail and progress information</p>
+        <p class="text-muted mb-0">Ticket detail, asset information, attachment, and progress status</p>
     </div>
 
     <div class="d-flex gap-2">
-        <a href="{{ route('tickets.edit', $ticket->id) }}" class="btn btn-warning text-white shadow-sm">
-            <i class="bi bi-pencil"></i> Edit
-        </a>
+        @if(Auth::user()->role !== 'user' || $ticket->user_id === Auth::id())
+            <a href="{{ route('tickets.edit', $ticket->id) }}" class="btn btn-warning text-white shadow-sm">
+                <i class="bi bi-pencil"></i> Edit
+            </a>
+        @endif
 
         <a href="{{ route('tickets.index') }}" class="btn btn-light shadow-sm">
             <i class="bi bi-arrow-left"></i> Back
@@ -21,87 +23,284 @@
     </div>
 </div>
 
-<div class="row">
-    <div class="col-md-8">
-        <div class="dashboard-card mb-4">
-            <h4 class="fw-bold mb-3">{{ $ticket->title }}</h4>
+@php
+    $priorityClass = match($ticket->priority) {
+        'low' => 'bg-secondary-subtle text-secondary',
+        'medium' => 'bg-primary-subtle text-primary',
+        'high' => 'bg-warning-subtle text-warning',
+        'critical' => 'bg-danger-subtle text-danger',
+        default => 'bg-light text-dark',
+    };
 
-            <p class="text-muted mb-4">{{ $ticket->description }}</p>
+    $statusClass = match($ticket->status) {
+        'open' => 'bg-info-subtle text-info',
+        'in_progress' => 'bg-warning-subtle text-warning',
+        'pending' => 'bg-secondary-subtle text-secondary',
+        'resolved' => 'bg-success-subtle text-success',
+        'closed' => 'bg-dark text-white',
+        default => 'bg-light text-dark',
+    };
+
+    $steps = [
+        'open' => 'Open',
+        'in_progress' => 'In Progress',
+        'pending' => 'Pending',
+        'resolved' => 'Resolved',
+        'closed' => 'Closed',
+    ];
+
+    $statusOrder = array_keys($steps);
+    $currentIndex = array_search($ticket->status, $statusOrder);
+@endphp
+
+<div class="row g-4">
+
+    <div class="col-xl-8">
+
+        <div class="dashboard-card mb-4">
+            <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap mb-3">
+                <div>
+                    <h4 class="fw-bold mb-2">{{ $ticket->title }}</h4>
+
+                    <div class="d-flex gap-2 flex-wrap">
+                        <span class="badge {{ $priorityClass }} px-3 py-2">
+                            Priority: {{ ucfirst($ticket->priority) }}
+                        </span>
+
+                        <span class="badge {{ $statusClass }} px-3 py-2">
+                            Status: {{ ucwords(str_replace('_', ' ', $ticket->status)) }}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="text-end">
+                    <small class="text-muted d-block">Created At</small>
+                    <strong>{{ optional($ticket->created_at)->format('d M Y H:i') }}</strong>
+                </div>
+            </div>
 
             <hr>
 
+            <h6 class="fw-bold mb-2">Issue Description</h6>
+            <p class="text-muted mb-0" style="white-space: pre-line;">{{ $ticket->description }}</p>
+        </div>
+
+        <div class="dashboard-card mb-4">
+            <h5 class="fw-bold mb-4">Related Asset</h5>
+
             <div class="row">
                 <div class="col-md-6 mb-4">
-                    <h6 class="text-muted">Related Asset</h6>
-                    <h5>{{ $ticket->asset->asset_name ?? 'General IT Issue' }}</h5>
+                    <div class="text-muted small mb-1">Asset Name</div>
+                    <h6 class="fw-bold mb-0">{{ $ticket->asset->asset_name ?? 'General IT Issue' }}</h6>
                 </div>
 
                 <div class="col-md-6 mb-4">
-                    <h6 class="text-muted">Asset Code</h6>
-                    <h5>{{ $ticket->asset->asset_code ?? '-' }}</h5>
+                    <div class="text-muted small mb-1">Asset Code</div>
+                    <h6 class="fw-bold mb-0">{{ $ticket->asset->asset_code ?? '-' }}</h6>
                 </div>
 
                 <div class="col-md-6 mb-4">
-                    <h6 class="text-muted">Requester</h6>
-                    <h5>{{ $ticket->user->name ?? '-' }}</h5>
+                    <div class="text-muted small mb-1">Serial Number</div>
+                    <h6 class="fw-bold mb-0">{{ $ticket->asset->serial_number ?? '-' }}</h6>
                 </div>
 
                 <div class="col-md-6 mb-4">
-                    <h6 class="text-muted">Assigned Technician</h6>
-                    <h5>{{ $ticket->technician->name ?? 'Not Assigned' }}</h5>
+                    <div class="text-muted small mb-1">Assigned Owner</div>
+                    <h6 class="fw-bold mb-0">{{ $ticket->asset->assignedUser->name ?? '-' }}</h6>
                 </div>
 
                 <div class="col-md-6 mb-4">
-                    <h6 class="text-muted">Created At</h6>
-                    <h5>{{ $ticket->created_at->format('d M Y H:i') }}</h5>
+                    <div class="text-muted small mb-1">Department</div>
+                    <h6 class="fw-bold mb-0">{{ $ticket->asset->department->name ?? '-' }}</h6>
                 </div>
 
                 <div class="col-md-6 mb-4">
-                    <h6 class="text-muted">Resolved At</h6>
-                    <h5>{{ $ticket->resolved_at ? \Carbon\Carbon::parse($ticket->resolved_at)->format('d M Y H:i') : '-' }}</h5>
+                    <div class="text-muted small mb-1">Location</div>
+                    <h6 class="fw-bold mb-0">{{ $ticket->asset->location->name ?? '-' }}</h6>
                 </div>
             </div>
         </div>
+
+        <div class="dashboard-card">
+            <h5 class="fw-bold mb-4">Attachment</h5>
+
+            @if(!empty($ticket->attachment))
+                <a href="{{ asset('storage/' . $ticket->attachment) }}"
+                   target="_blank"
+                   class="btn btn-outline-primary">
+                    <i class="bi bi-paperclip"></i> View Attachment
+                </a>
+
+                <div class="text-muted small mt-2">
+                    File uploaded by requester / IT support.
+                </div>
+            @else
+                <div class="text-muted">
+                    No attachment uploaded.
+                </div>
+            @endif
+        </div>
+
     </div>
 
-    <div class="col-md-4">
+    <div class="col-xl-4">
+
         <div class="dashboard-card mb-4">
-            <h5 class="fw-bold mb-3">Ticket Status</h5>
+            <h5 class="fw-bold mb-4">Ticket Information</h5>
 
-            @php
-                $priorityClass = match($ticket->priority) {
-                    'low' => 'bg-secondary-subtle text-secondary',
-                    'medium' => 'bg-primary-subtle text-primary',
-                    'high' => 'bg-warning-subtle text-warning',
-                    'critical' => 'bg-danger-subtle text-danger',
-                    default => 'bg-light text-dark',
-                };
-
-                $statusClass = match($ticket->status) {
-                    'open' => 'bg-info-subtle text-info',
-                    'in_progress' => 'bg-warning-subtle text-warning',
-                    'pending' => 'bg-secondary-subtle text-secondary',
-                    'resolved' => 'bg-success-subtle text-success',
-                    'closed' => 'bg-dark text-white',
-                    default => 'bg-light text-dark',
-                };
-            @endphp
-
-            <div class="mb-3">
-                <div class="text-muted mb-1">Priority</div>
-                <span class="badge {{ $priorityClass }} px-3 py-2">
-                    {{ ucfirst($ticket->priority) }}
-                </span>
+            <div class="info-row">
+                <span>Requester</span>
+                <strong>{{ $ticket->user->name ?? '-' }}</strong>
             </div>
 
-            <div class="mb-3">
-                <div class="text-muted mb-1">Status</div>
-                <span class="badge {{ $statusClass }} px-3 py-2">
-                    {{ ucwords(str_replace('_', ' ', $ticket->status)) }}
-                </span>
+            <div class="info-row">
+                <span>Requester Email</span>
+                <strong>{{ $ticket->user->email ?? '-' }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Technician</span>
+                <strong>{{ $ticket->technician->name ?? 'Not Assigned' }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Created</span>
+                <strong>{{ optional($ticket->created_at)->format('d M Y H:i') }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Last Updated</span>
+                <strong>{{ optional($ticket->updated_at)->format('d M Y H:i') }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Resolved</span>
+                <strong>
+                    {{ $ticket->resolved_at ? \Carbon\Carbon::parse($ticket->resolved_at)->format('d M Y H:i') : '-' }}
+                </strong>
             </div>
         </div>
+
+        <div class="dashboard-card">
+            <h5 class="fw-bold mb-4">Progress Timeline</h5>
+
+            <div class="timeline">
+
+                @foreach($steps as $key => $label)
+                    @php
+                        $stepIndex = array_search($key, $statusOrder);
+                        $isCompleted = $currentIndex !== false && $stepIndex <= $currentIndex;
+                        $isCurrent = $ticket->status === $key;
+                    @endphp
+
+                    <div class="timeline-item {{ $isCompleted ? 'completed' : '' }} {{ $isCurrent ? 'current' : '' }}">
+                        <div class="timeline-dot">
+                            @if($isCompleted)
+                                <i class="bi bi-check"></i>
+                            @endif
+                        </div>
+
+                        <div>
+                            <div class="fw-semibold">{{ $label }}</div>
+
+                            @if($isCurrent)
+                                <small class="text-muted">Current status</small>
+                            @else
+                                <small class="text-muted">
+                                    {{ $isCompleted ? 'Passed' : 'Waiting' }}
+                                </small>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+
+            </div>
+        </div>
+
     </div>
+
 </div>
 
 @endsection
+
+@push('styles')
+<style>
+    .info-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 13px 0;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .info-row:last-child {
+        border-bottom: none;
+    }
+
+    .info-row span {
+        color: #6b7280;
+        font-size: 13px;
+    }
+
+    .info-row strong {
+        font-size: 13px;
+        text-align: right;
+    }
+
+    .timeline {
+        position: relative;
+    }
+
+    .timeline-item {
+        display: flex;
+        gap: 14px;
+        position: relative;
+        padding-bottom: 24px;
+    }
+
+    .timeline-item:last-child {
+        padding-bottom: 0;
+    }
+
+    .timeline-item::before {
+        content: "";
+        position: absolute;
+        left: 13px;
+        top: 28px;
+        width: 2px;
+        height: calc(100% - 18px);
+        background: #e5e7eb;
+    }
+
+    .timeline-item:last-child::before {
+        display: none;
+    }
+
+    .timeline-dot {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #e5e7eb;
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2;
+        flex-shrink: 0;
+        font-size: 16px;
+    }
+
+    .timeline-item.completed .timeline-dot {
+        background: #22c55e;
+    }
+
+    .timeline-item.current .timeline-dot {
+        background: #2563eb;
+        box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+    }
+
+    .timeline-item.completed::before {
+        background: #22c55e;
+    }
+</style>
+@endpush

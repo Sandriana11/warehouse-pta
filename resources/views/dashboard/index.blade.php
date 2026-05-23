@@ -4,7 +4,7 @@
 
 @section('content')
 
-<div class="d-flex justify-content-between align-items-start mb-4">
+<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3">
     <div>
         <h2 class="fw-bold mb-1">Operations Dashboard</h2>
         <p class="text-muted mb-0">
@@ -12,86 +12,103 @@
         </p>
     </div>
 
-    <div class="d-flex gap-2">
-        <button class="btn btn-light shadow-sm">
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ route('dashboard', array_merge(request()->query(), ['period' => '7days'])) }}"
+           class="btn btn-light shadow-sm {{ request('period') === '7days' ? 'active' : '' }}">
             <i class="bi bi-calendar3"></i> Last 7 days
-        </button>
+        </a>
 
-        <button class="btn btn-light shadow-sm">
+        <button class="btn btn-light shadow-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#filterCanvas">
             <i class="bi bi-funnel"></i> Filters
         </button>
 
-        <button class="btn btn-primary shadow-sm">
+        <a href="{{ route('dashboard.export-pdf', request()->query()) }}" class="btn btn-primary shadow-sm">
             <i class="bi bi-download"></i> Export
-        </button>
+        </a>
     </div>
+</div>
+
+<div class="dashboard-card mb-4">
+    <form action="{{ route('dashboard') }}" method="GET" class="row g-2 align-items-center">
+        <div class="col-md-10">
+            <div class="input-group">
+                <span class="input-group-text bg-white">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="text"
+                       name="search"
+                       class="form-control"
+                       placeholder="Search asset, ticket, serial number, status..."
+                       value="{{ request('search') }}">
+            </div>
+        </div>
+
+        <div class="col-md-2 d-grid">
+            <button type="submit" class="btn btn-dark">
+                Search
+            </button>
+        </div>
+    </form>
 </div>
 
 <div class="row g-4 mb-4">
 
-   @php
+@php
     $cards = [
         [
             'title' => 'Total Assets',
             'value' => number_format($totalAssets),
             'change' => 'Realtime',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-box-seam',
             'color' => 'info'
         ],
-
         [
             'title' => 'Active Assets',
             'value' => number_format($activeAssets),
             'change' => 'Active',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-check-circle',
             'color' => 'success'
         ],
-
         [
             'title' => 'Damaged Assets',
             'value' => number_format($damagedAssets),
             'change' => 'Need Review',
-            'icon' => 'bi-arrow-down-right',
+            'icon' => 'bi-exclamation-triangle',
             'color' => 'warning'
         ],
-
         [
             'title' => 'Open Tickets',
             'value' => number_format($openTickets),
             'change' => 'Open Issue',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-ticket-detailed',
             'color' => 'info'
         ],
-
         [
             'title' => 'Critical Tickets',
             'value' => number_format($criticalTickets),
             'change' => 'Urgent',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-fire',
             'color' => 'danger'
         ],
-
         [
             'title' => 'Maintenance Due',
             'value' => number_format($maintenanceDue),
             'change' => 'This Week',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-tools',
             'color' => 'warning'
         ],
-
         [
             'title' => 'Warranty Expiring',
             'value' => number_format($warrantyExpiring),
             'change' => '30 Days',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-shield-exclamation',
             'color' => 'warning'
         ],
-
         [
             'title' => 'SLA Achievement',
             'value' => $slaAchievement . '%',
             'change' => 'Service Performance',
-            'icon' => 'bi-arrow-up-right',
+            'icon' => 'bi-speedometer2',
             'color' => 'success'
         ],
     ];
@@ -131,7 +148,7 @@
         <div class="dashboard-card">
             <div class="mb-3">
                 <h5 class="fw-bold mb-0">Ticket Trend</h5>
-                <small class="text-muted">Opened vs resolved this week</small>
+                <small class="text-muted">Opened vs resolved based on selected period</small>
             </div>
 
             <div id="ticketTrendChart"></div>
@@ -187,7 +204,7 @@
                     <small class="text-muted">Latest user reported issues</small>
                 </div>
 
-                <a href="#" class="btn btn-sm btn-light">View All</a>
+                <a href="{{ route('tickets.index') }}" class="btn btn-sm btn-light">View All</a>
             </div>
 
             <div class="table-responsive">
@@ -195,38 +212,42 @@
                     <thead>
                         <tr>
                             <th>Ticket</th>
-                            <th>Asset</th>
-                            <th>Requester</th>
+                            <th>Title</th>
                             <th>Priority</th>
                             <th>Status</th>
-                            <th>SLA</th>
+                            <th>Created</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr>
-                            <td>#TCK-0001</td>
-                            <td>Dell Latitude 3450</td>
-                            <td>Rian Sandriana</td>
-                            <td><span class="badge bg-danger-subtle text-danger">Critical</span></td>
-                            <td><span class="badge bg-warning-subtle text-warning">In Progress</span></td>
-                            <td>2h 15m</td>
-                        </tr>
-                        <tr>
-                            <td>#TCK-0002</td>
-                            <td>Epson L15150</td>
-                            <td>Finance Dept</td>
-                            <td><span class="badge bg-warning-subtle text-warning">High</span></td>
-                            <td><span class="badge bg-info-subtle text-info">Assigned</span></td>
-                            <td>5h 30m</td>
-                        </tr>
-                        <tr>
-                            <td>#TCK-0003</td>
-                            <td>Access Point 2F</td>
-                            <td>HRGA</td>
-                            <td><span class="badge bg-primary-subtle text-primary">Medium</span></td>
-                            <td><span class="badge bg-success-subtle text-success">Resolved</span></td>
-                            <td>Done</td>
-                        </tr>
+                        @forelse ($recentTickets as $ticket)
+                            <tr>
+                                <td>
+                                    #{{ $ticket->ticket_number ?? $ticket->code ?? $ticket->id }}
+                                </td>
+                                <td>
+                                    {{ $ticket->title ?? $ticket->subject ?? $ticket->description ?? '-' }}
+                                </td>
+                                <td>
+                                    <span class="badge bg-danger-subtle text-danger">
+                                        {{ ucfirst($ticket->priority ?? 'Normal') }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-info-subtle text-info">
+                                        {{ ucfirst(str_replace('_', ' ', $ticket->status ?? 'Open')) }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {{ optional($ticket->created_at)->format('d M Y') }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="text-center text-muted py-4">
+                                    No ticket data found.
+                                </td>
+                            </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -235,48 +256,132 @@
 
     <div class="col-xl-4">
         <div class="dashboard-card">
-            <h5 class="fw-bold mb-3">Recent Activities</h5>
+            <h5 class="fw-bold mb-3">Recent Assets</h5>
 
-            <div class="activity-item">
-                <div class="activity-dot bg-primary"></div>
-                <div>
-                    <div class="fw-semibold">Ticket #TCK-0001 assigned</div>
-                    <small class="text-muted">Assigned to technician • 10 min ago</small>
+            @forelse ($recentAssets as $asset)
+                <div class="activity-item">
+                    <div class="activity-dot bg-primary"></div>
+                    <div>
+                        <div class="fw-semibold">
+                            {{ $asset->name ?? $asset->asset_name ?? $asset->asset_code ?? 'Asset' }}
+                        </div>
+                        <small class="text-muted">
+                            {{ $asset->status ?? 'Registered' }} • {{ optional($asset->created_at)->diffForHumans() }}
+                        </small>
+                    </div>
                 </div>
-            </div>
-
-            <div class="activity-item">
-                <div class="activity-dot bg-success"></div>
-                <div>
-                    <div class="fw-semibold">Asset registered</div>
-                    <small class="text-muted">Dell Latitude 3450 • 1 hour ago</small>
-                </div>
-            </div>
-
-            <div class="activity-item">
-                <div class="activity-dot bg-warning"></div>
-                <div>
-                    <div class="fw-semibold">Warranty expiring</div>
-                    <small class="text-muted">21 assets need review • Today</small>
-                </div>
-            </div>
+            @empty
+                <div class="text-muted small">No recent asset found.</div>
+            @endforelse
         </div>
     </div>
 
+</div>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="filterCanvas">
+    <div class="offcanvas-header">
+        <h5 class="offcanvas-title fw-bold">Dashboard Filters</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+
+    <div class="offcanvas-body">
+        <form action="{{ route('dashboard') }}" method="GET">
+
+            <div class="mb-3">
+                <label class="form-label">Search</label>
+                <input type="text" name="search" class="form-control" value="{{ request('search') }}">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Date From</label>
+                <input type="date" name="date_from" class="form-control" value="{{ request('date_from') }}">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Date To</label>
+                <input type="date" name="date_to" class="form-control" value="{{ request('date_to') }}">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Category</label>
+                <select name="category_id" class="form-select">
+                    <option value="">All Category</option>
+                    @foreach ($categories as $category)
+                        <option value="{{ $category->id }}" {{ request('category_id') == $category->id ? 'selected' : '' }}>
+                            {{ $category->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Department</label>
+                <select name="department_id" class="form-select">
+                    <option value="">All Department</option>
+                    @foreach ($departments as $department)
+                        <option value="{{ $department->id }}" {{ request('department_id') == $department->id ? 'selected' : '' }}>
+                            {{ $department->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Asset Status</label>
+                <select name="asset_status" class="form-select">
+                    <option value="">All Asset Status</option>
+                    <option value="active" {{ request('asset_status') == 'active' ? 'selected' : '' }}>Active</option>
+                    <option value="damaged" {{ request('asset_status') == 'damaged' ? 'selected' : '' }}>Damaged</option>
+                    <option value="maintenance" {{ request('asset_status') == 'maintenance' ? 'selected' : '' }}>Maintenance</option>
+                    <option value="rusak" {{ request('asset_status') == 'rusak' ? 'selected' : '' }}>Rusak</option>
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label">Ticket Status</label>
+                <select name="ticket_status" class="form-select">
+                    <option value="">All Ticket Status</option>
+                    <option value="open" {{ request('ticket_status') == 'open' ? 'selected' : '' }}>Open</option>
+                    <option value="pending" {{ request('ticket_status') == 'pending' ? 'selected' : '' }}>Pending</option>
+                    <option value="in_progress" {{ request('ticket_status') == 'in_progress' ? 'selected' : '' }}>In Progress</option>
+                    <option value="resolved" {{ request('ticket_status') == 'resolved' ? 'selected' : '' }}>Resolved</option>
+                    <option value="closed" {{ request('ticket_status') == 'closed' ? 'selected' : '' }}>Closed</option>
+                </select>
+            </div>
+
+            <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary">
+                    Apply Filter
+                </button>
+
+                <a href="{{ route('dashboard') }}" class="btn btn-light">
+                    Reset Filter
+                </a>
+            </div>
+        </form>
+    </div>
 </div>
 
 @endsection
 
 @push('styles')
 <style>
+    .dashboard-card {
+        background: #ffffff;
+        border: 1px solid #EEF2F7;
+        border-radius: 18px;
+        padding: 22px;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
+    }
+
     .kpi-icon {
-        width: 36px;
-        height: 36px;
-        border-radius: 12px;
+        width: 42px;
+        height: 42px;
+        border-radius: 14px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 18px;
+        font-size: 19px;
     }
 
     .bg-info-soft {
@@ -301,11 +406,13 @@
         font-size: 12px;
         text-transform: uppercase;
         border-bottom: 1px solid #E5E7EB;
+        white-space: nowrap;
     }
 
     .enterprise-table tbody td {
         font-size: 14px;
         border-bottom: 1px solid #F1F5F9;
+        vertical-align: middle;
     }
 
     .activity-item {
@@ -324,6 +431,7 @@
         height: 10px;
         border-radius: 50%;
         margin-top: 7px;
+        flex: 0 0 auto;
     }
 </style>
 @endpush
@@ -341,15 +449,15 @@
         series: [
             {
                 name: 'Opened',
-                data: [24, 31, 22, 38, 29, 12, 8]
+                data: @json($ticketTrend['opened'])
             },
             {
                 name: 'Resolved',
-                data: [18, 27, 25, 30, 33, 15, 10]
+                data: @json($ticketTrend['resolved'])
             }
         ],
         xaxis: {
-            categories: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+            categories: @json($ticketTrend['labels'])
         },
         stroke: {
             curve: 'smooth',
@@ -379,8 +487,8 @@
             type: 'donut',
             height: 320
         },
-        series: [42, 25, 8, 15, 4, 6],
-        labels: ['Laptops', 'Desktops', 'Servers', 'Network', 'Printers', 'Mobile'],
+        series: @json($assetCategoryChart['series']),
+        labels: @json($assetCategoryChart['labels']),
         colors: ['#6366F1', '#22C55E', '#F59E0B', '#0EA5E9', '#8B5CF6', '#EF4444'],
         legend: {
             position: 'bottom'
@@ -404,10 +512,10 @@
         },
         series: [{
             name: 'Assets',
-            data: [620, 884, 230, 390, 300, 520, 140]
+            data: @json($assetDepartmentChart['series'])
         }],
         xaxis: {
-            categories: ['Drilling', 'Refinery', 'HSE', 'Logistics', 'Finance', 'IT', 'Exec']
+            categories: @json($assetDepartmentChart['labels'])
         },
         colors: ['#143B45'],
         plotOptions: {
@@ -435,10 +543,10 @@
         },
         series: [{
             name: 'Tickets',
-            data: [64, 142, 58, 9]
+            data: @json($ticketPriorityChart['series'])
         }],
         xaxis: {
-            categories: ['Low', 'Medium', 'High', 'Critical']
+            categories: @json($ticketPriorityChart['labels'])
         },
         colors: ['#6366F1'],
         plotOptions: {

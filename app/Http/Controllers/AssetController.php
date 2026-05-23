@@ -8,38 +8,46 @@ use App\Models\Category;
 use App\Models\Department;
 use App\Models\Location;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class AssetController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $assets = Asset::with([
-            'category',
-            'brand',
-            'department',
-            'location',
-            'assignedUser'
-        ])->latest()->get();
+        $query = Asset::with(['category', 'brand', 'department', 'location', 'assignedUser']);
 
-        return view('assets.index', compact('assets'));
+        $this->applyFilters($query, $request);
+
+        $assets = $query->latest()->paginate(10)->withQueryString();
+
+        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), function ($q) {
+                $q->where('is_active', true);
+            })
+            ->orderBy('name')
+            ->get();
+
+        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), function ($q) {
+                $q->where('is_active', true);
+            })
+            ->orderBy('name')
+            ->get();
+
+        $years = $this->getAssetYears();
+
+        return view('assets.index', compact('assets', 'categories', 'locations', 'years'));
     }
 
     public function create()
     {
-        $categories = Category::where('is_active', true)->get();
-        $brands = Brand::where('is_active', true)->get();
-        $departments = Department::where('is_active', true)->get();
-        $locations = Location::where('is_active', true)->get();
+        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
+        $brands = Brand::when(Schema::hasColumn('brands', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
+        $departments = Department::when(Schema::hasColumn('departments', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
+        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
         $users = User::all();
 
-        return view('assets.create', compact(
-            'categories',
-            'brands',
-            'departments',
-            'locations',
-            'users'
-        ));
+        return view('assets.create', compact('categories', 'brands', 'departments', 'locations', 'users'));
     }
 
     public function store(Request $request)
@@ -60,40 +68,25 @@ class AssetController extends Controller
 
         Asset::create($data);
 
-        return redirect()
-            ->route('assets.index')
-            ->with('success', 'Asset created successfully.');
+        return redirect()->route('assets.index')->with('success', 'Asset created successfully.');
     }
 
     public function show(Asset $asset)
     {
-        $asset->load([
-            'category',
-            'brand',
-            'department',
-            'location',
-            'assignedUser'
-        ]);
+        $asset->load(['category', 'brand', 'department', 'location', 'assignedUser']);
 
         return view('assets.show', compact('asset'));
     }
 
     public function edit(Asset $asset)
     {
-        $categories = Category::where('is_active', true)->get();
-        $brands = Brand::where('is_active', true)->get();
-        $departments = Department::where('is_active', true)->get();
-        $locations = Location::where('is_active', true)->get();
+        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
+        $brands = Brand::when(Schema::hasColumn('brands', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
+        $departments = Department::when(Schema::hasColumn('departments', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
+        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
         $users = User::all();
 
-        return view('assets.edit', compact(
-            'asset',
-            'categories',
-            'brands',
-            'departments',
-            'locations',
-            'users'
-        ));
+        return view('assets.edit', compact('asset', 'categories', 'brands', 'departments', 'locations', 'users'));
     }
 
     public function update(Request $request, Asset $asset)
@@ -114,30 +107,143 @@ class AssetController extends Controller
 
         $asset->update($data);
 
-        return redirect()
-            ->route('assets.index')
-            ->with('success', 'Asset updated successfully.');
+        return redirect()->route('assets.index')->with('success', 'Asset updated successfully.');
     }
 
     public function label(Asset $asset)
     {
-        $asset->load([
-            'category',
-            'brand',
-            'department',
-            'location',
-            'assignedUser'
-        ]);
+        $asset->load(['category', 'brand', 'department', 'location', 'assignedUser']);
 
         return view('assets.label', compact('asset'));
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $query = Asset::with(['category', 'brand', 'department', 'location', 'assignedUser']);
+
+        $this->applyFilters($query, $request);
+
+        $assets = $query->latest()->get();
+
+        $pdf = Pdf::loadView('assets.export', compact('assets'))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download('laporan-inventaris-' . now()->format('Ymd-His') . '.pdf');
+    }
+
+    public function download(Request $request)
+    {
+        $query = Asset::with(['category', 'brand', 'department', 'location', 'assignedUser']);
+
+        $this->applyFilters($query, $request);
+
+        $assets = $query->latest()->get();
+
+        $filename = 'daftar-inventaris-' . now()->format('Ymd-His') . '.csv';
+
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => "attachment; filename={$filename}",
+        ];
+
+        return response()->stream(function () use ($assets) {
+            $file = fopen('php://output', 'w');
+
+            fputcsv($file, [
+                'No',
+                'No Inventaris',
+                'Nama Barang',
+                'Serial Number',
+                'Kategori',
+                'Brand',
+                'Department',
+                'Lokasi',
+                'Pengguna',
+                'Status',
+                'Tahun',
+            ]);
+
+            foreach ($assets as $index => $asset) {
+                fputcsv($file, [
+                    $index + 1,
+                    $asset->asset_code ?? '-',
+                    $asset->asset_name ?? '-',
+                    $asset->serial_number ?? '-',
+                    $asset->category->name ?? '-',
+                    $asset->brand->name ?? '-',
+                    $asset->department->name ?? '-',
+                    $asset->location->name ?? '-',
+                    $asset->assignedUser->name ?? '-',
+                    $asset->status ?? '-',
+                    $this->getAssetYear($asset),
+                ]);
+            }
+
+            fclose($file);
+        }, 200, $headers);
     }
 
     public function destroy(Asset $asset)
     {
         $asset->delete();
 
-        return redirect()
-            ->route('assets.index')
-            ->with('success', 'Asset deleted successfully.');
+        return redirect()->route('assets.index')->with('success', 'Asset deleted successfully.');
+    }
+
+    private function applyFilters($query, Request $request)
+    {
+        if ($request->filled('category_id')) {
+            $query->where('category_id', $request->category_id);
+        }
+
+        if ($request->filled('location_id')) {
+            $query->where('location_id', $request->location_id);
+        }
+
+        if ($request->filled('year')) {
+            if (Schema::hasColumn('assets', 'purchase_date')) {
+                $query->whereYear('purchase_date', $request->year);
+            } else {
+                $query->whereYear('created_at', $request->year);
+            }
+        }
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+
+            $query->where(function ($q) use ($search) {
+                foreach (['asset_code', 'asset_name', 'serial_number', 'status', 'description'] as $column) {
+                    if (Schema::hasColumn('assets', $column)) {
+                        $q->orWhere($column, 'like', "%{$search}%");
+                    }
+                }
+            });
+        }
+    }
+
+    private function getAssetYears()
+    {
+        if (Schema::hasColumn('assets', 'purchase_date')) {
+            return Asset::selectRaw('YEAR(purchase_date) as year')
+                ->whereNotNull('purchase_date')
+                ->distinct()
+                ->orderByDesc('year')
+                ->pluck('year');
+        }
+
+        return Asset::selectRaw('YEAR(created_at) as year')
+            ->whereNotNull('created_at')
+            ->distinct()
+            ->orderByDesc('year')
+            ->pluck('year');
+    }
+
+    private function getAssetYear($asset)
+    {
+        if (!empty($asset->purchase_date)) {
+            return date('Y', strtotime($asset->purchase_date));
+        }
+
+        return optional($asset->created_at)->format('Y') ?? '-';
     }
 }

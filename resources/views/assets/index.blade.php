@@ -4,61 +4,234 @@
 
 @section('content')
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
 
     <div>
         <h2 class="fw-bold mb-1">Asset Management</h2>
-        <p class="text-muted mb-0">Manage company assets & inventory</p>
+        <p class="text-muted mb-0">
+            Manage company assets & inventory
+        </p>
     </div>
 
-    <a href="{{ route('assets.create') }}" class="btn btn-primary shadow-sm">
-        <i class="bi bi-plus-circle"></i> Add Asset
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+
+        <a href="{{ route('assets.create') }}"
+           class="btn btn-primary shadow-sm">
+            <i class="bi bi-plus-circle"></i>
+            Add Asset
+        </a>
+
+        <a href="{{ route('assets.download', request()->query()) }}"
+           class="btn btn-info text-white shadow-sm">
+            <i class="bi bi-download"></i>
+            Download CSV
+        </a>
+
+        <a href="{{ route('assets.export-pdf', request()->query()) }}"
+           class="btn btn-danger shadow-sm">
+            <i class="bi bi-file-earmark-pdf"></i>
+            Export PDF
+        </a>
+
+    </div>
 
 </div>
 
 @if(session('success'))
-    <div class="alert alert-success alert-dismissible fade show">
+    <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm">
         {{ session('success') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+
+        <button type="button"
+                class="btn-close"
+                data-bs-dismiss="alert">
+        </button>
     </div>
 @endif
 
+<div class="dashboard-card mb-4">
+
+    <form action="{{ route('assets.index') }}" method="GET">
+
+        <div class="row g-4 mb-4">
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">
+                    Filter Category
+                </label>
+
+                <select name="category_id"
+                        class="form-select form-select-lg"
+                        onchange="this.form.submit()">
+
+                    <option value="">All Category</option>
+
+                    @foreach ($categories as $category)
+                        <option value="{{ $category->id }}"
+                            {{ request('category_id') == $category->id ? 'selected' : '' }}>
+                            {{ $category->name }}
+                        </option>
+                    @endforeach
+
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">
+                    Filter Location
+                </label>
+
+                <select name="location_id"
+                        class="form-select form-select-lg"
+                        onchange="this.form.submit()">
+
+                    <option value="">All Location</option>
+
+                    @foreach ($locations as $location)
+                        <option value="{{ $location->id }}"
+                            {{ request('location_id') == $location->id ? 'selected' : '' }}>
+                            {{ $location->name }}
+                        </option>
+                    @endforeach
+
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">
+                    Filter Year
+                </label>
+
+                <select name="year"
+                        class="form-select form-select-lg"
+                        onchange="this.form.submit()">
+
+                    <option value="">All Year</option>
+
+                    @foreach ($years as $year)
+                        <option value="{{ $year }}"
+                            {{ request('year') == $year ? 'selected' : '' }}>
+                            {{ $year }}
+                        </option>
+                    @endforeach
+
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold">
+                    Search
+                </label>
+
+                <div class="input-group">
+                    <input type="text"
+                           name="search"
+                           class="form-control form-control-lg"
+                           placeholder="Search asset..."
+                           value="{{ request('search') }}">
+
+                    <button class="btn btn-dark"
+                            type="submit">
+                        <i class="bi bi-search"></i>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+    </form>
+
+</div>
+
 <div class="dashboard-card">
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
+
+        <div class="text-muted small">
+            Showing
+            <strong>{{ $assets->firstItem() ?? 0 }}</strong>
+            to
+            <strong>{{ $assets->lastItem() ?? 0 }}</strong>
+            of
+            <strong>{{ $assets->total() }}</strong>
+            entries
+        </div>
+
+        <a href="{{ route('assets.index') }}"
+           class="btn btn-light shadow-sm">
+            Reset Filter
+        </a>
+
+    </div>
 
     <div class="table-responsive">
 
-        <table class="table align-middle enterprise-table">
+        <table class="table align-middle enterprise-table inventory-table">
 
             <thead>
                 <tr>
+                    <th>No</th>
                     <th>Asset Code</th>
                     <th>Asset Name</th>
                     <th>Category</th>
                     <th>Brand</th>
                     <th>Department</th>
+                    <th>User / PIC</th>
                     <th>Location</th>
                     <th>Status</th>
+                    <th>Year</th>
                     <th width="220">Actions</th>
                 </tr>
             </thead>
 
             <tbody>
+
                 @forelse ($assets as $asset)
+
                     <tr>
+
                         <td>
-                            <strong>{{ $asset->asset_code }}</strong>
+                            {{ $assets->firstItem() + $loop->index }}
                         </td>
 
-                        <td>{{ $asset->asset_name }}</td>
+                        <td>
+                            <strong>
+                                {{ $asset->asset_code }}
+                            </strong>
+                        </td>
 
-                        <td>{{ $asset->category->name ?? '-' }}</td>
+                        <td>
+                            {{ $asset->asset_name }}
+                        </td>
 
-                        <td>{{ $asset->brand->name ?? '-' }}</td>
+                        <td>
+                            {{ $asset->category->name ?? '-' }}
+                        </td>
 
-                        <td>{{ $asset->department->name ?? '-' }}</td>
+                        <td>
+                            {{ $asset->brand->name ?? '-' }}
+                        </td>
 
-                        <td>{{ $asset->location->name ?? '-' }}</td>
+                        <td>
+                            {{ $asset->department->name ?? '-' }}
+                        </td>
+
+                        <td>
+                            @if($asset->assignedUser)
+                                <div class="fw-semibold">
+                                    {{ $asset->assignedUser->name }}
+                                </div>
+
+                                <small class="text-muted">
+                                    {{ $asset->assignedUser->email ?? '-' }}
+                                </small>
+                            @else
+                                <span class="text-muted">Not Assigned</span>
+                            @endif
+                        </td>
+
+                        <td>
+                            {{ $asset->location->name ?? '-' }}
+                        </td>
 
                         <td>
                             @php
@@ -80,23 +253,31 @@
                         </td>
 
                         <td>
+                            @if(isset($asset->purchase_date))
+                                {{ \Carbon\Carbon::parse($asset->purchase_date)->format('Y') }}
+                            @else
+                                {{ optional($asset->created_at)->format('Y') }}
+                            @endif
+                        </td>
+
+                        <td>
                             <div class="d-flex gap-2">
 
                                 <a href="{{ route('assets.show', $asset->id) }}"
-                                   class="btn btn-sm btn-info text-white"
+                                   class="btn btn-sm btn-info text-white shadow-sm"
                                    title="View Detail">
                                     <i class="bi bi-eye"></i>
                                 </a>
 
                                 <a href="{{ route('assets.label', $asset->id) }}"
                                    target="_blank"
-                                   class="btn btn-sm btn-dark"
+                                   class="btn btn-sm btn-dark shadow-sm"
                                    title="Print QR Label">
                                     <i class="bi bi-qr-code"></i>
                                 </a>
 
                                 <a href="{{ route('assets.edit', $asset->id) }}"
-                                   class="btn btn-sm btn-light"
+                                   class="btn btn-sm btn-light shadow-sm"
                                    title="Edit Asset">
                                     <i class="bi bi-pencil"></i>
                                 </a>
@@ -104,32 +285,81 @@
                                 <form action="{{ route('assets.destroy', $asset->id) }}"
                                       method="POST"
                                       onsubmit="return confirm('Are you sure you want to delete this asset?')">
+
                                     @csrf
                                     @method('DELETE')
 
                                     <button type="submit"
-                                            class="btn btn-sm btn-danger"
+                                            class="btn btn-sm btn-danger shadow-sm"
                                             title="Delete Asset">
                                         <i class="bi bi-trash"></i>
                                     </button>
+
                                 </form>
 
                             </div>
                         </td>
+
                     </tr>
+
                 @empty
+
                     <tr>
-                        <td colspan="8" class="text-center py-5 text-muted">
+                        <td colspan="11"
+                            class="text-center py-5 text-muted">
                             No assets found.
                         </td>
                     </tr>
+
                 @endforelse
+
             </tbody>
 
         </table>
 
     </div>
 
+    <div class="mt-4">
+        {{ $assets->links() }}
+    </div>
+
 </div>
 
 @endsection
+
+@push('styles')
+<style>
+    .inventory-table thead th {
+        background: #f8fafc;
+        font-size: 13px;
+        font-weight: 700;
+        text-transform: uppercase;
+        border-bottom: 1px solid #e5e7eb;
+        white-space: nowrap;
+    }
+
+    .inventory-table tbody td {
+        vertical-align: middle;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 14px;
+    }
+
+    .dashboard-card {
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 24px;
+        border: 1px solid #eef2f7;
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
+    }
+
+    .form-select-lg,
+    .form-control-lg {
+        border-radius: 12px;
+        font-size: 15px;
+    }
+
+    .btn {
+        border-radius: 10px;
+    }
+</style>
+@endpush

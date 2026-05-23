@@ -15,15 +15,19 @@ class Asset extends Model
         'asset_name',
         'serial_number',
         'model',
+
         'category_id',
         'brand_id',
         'department_id',
         'location_id',
+
         'assigned_user_id',
+
         'purchase_date',
         'po_number',
         'purchase_price',
         'warranty_expiry',
+
         'status',
         'condition',
         'description',
@@ -45,6 +49,12 @@ class Asset extends Model
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | RELATIONSHIPS
+    |--------------------------------------------------------------------------
+    */
 
     public function category()
     {
@@ -84,5 +94,49 @@ class Asset extends Model
     public function maintenances()
     {
         return $this->hasMany(Maintenance::class);
+    }
+
+    public function tickets()
+    {
+        return $this->hasMany(Ticket::class);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | HELPERS
+    |--------------------------------------------------------------------------
+    */
+
+    public function isAssignedTo(User $user): bool
+    {
+        return (int) $this->assigned_user_id === (int) $user->id;
+    }
+
+    public function isDamaged(): bool
+    {
+        return in_array($this->status, [
+            'damaged',
+            'rusak',
+            'repair',
+            'maintenance',
+            'under_maintenance',
+        ]);
+    }
+
+    public function isActive(): bool
+    {
+        return in_array($this->status, [
+            'active',
+            'aktif',
+            'available',
+            'digunakan',
+        ]);
+    }
+
+    public function getPurchaseYearAttribute()
+    {
+        return $this->purchase_date
+            ? date('Y', strtotime($this->purchase_date))
+            : optional($this->created_at)->format('Y');
     }
 }

@@ -7,6 +7,7 @@ use App\Models\AssetTransfer;
 use App\Models\Department;
 use App\Models\Location;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -31,9 +32,9 @@ class AssetTransferController extends Controller
     public function create()
     {
         $assets = Asset::with(['assignedUser', 'department', 'location'])->get();
-        $users = User::all();
-        $departments = Department::where('is_active', true)->get();
-        $locations = Location::where('is_active', true)->get();
+        $users = User::orderBy('name')->get();
+        $departments = Department::where('is_active', true)->orderBy('name')->get();
+        $locations = Location::where('is_active', true)->orderBy('name')->get();
 
         return view('asset_transfers.create', compact(
             'assets',
@@ -98,6 +99,90 @@ class AssetTransferController extends Controller
         ]);
 
         return view('asset_transfers.show', compact('assetTransfer'));
+    }
+
+    public function exportPdf()
+    {
+        $transfers = AssetTransfer::with([
+            'asset',
+            'fromUser',
+            'toUser',
+            'fromDepartment',
+            'toDepartment',
+            'fromLocation',
+            'toLocation',
+            'creator',
+        ])->latest()->get();
+
+        $pdf = Pdf::loadView('asset_transfers.export', compact('transfers'))
+            ->setPaper('a4', 'landscape');
+
+        return $pdf->download('laporan-asset-transfer-' . now()->format('Ymd-His') . '.pdf');
+    }
+
+    public function exportExcel()
+    {
+        $transfers = AssetTransfer::with([
+            'asset',
+            'fromUser',
+            'toUser',
+            'fromDepartment',
+            'toDepartment',
+            'fromLocation',
+            'toLocation',
+            'creator',
+        ])->latest()->get();
+
+        $filename = 'laporan-asset-transfer-' . now()->format('Ymd-His') . '.csv';
+
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename={$filename}",
+        ];
+
+        return response()->stream(function () use ($transfers) {
+            $file = fopen('php://output', 'w');
+
+            fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
+
+            fputcsv($file, [
+                'No',
+                'No Inventaris',
+                'Nama Barang',
+                'Serial Number',
+                'Dari User',
+                'Ke User',
+                'Dari Department',
+                'Ke Department',
+                'Dari Lokasi',
+                'Ke Lokasi',
+                'Tanggal Transfer',
+                'Dibuat Oleh',
+                'Keterangan',
+            ]);
+
+            foreach ($transfers as $index => $transfer) {
+                fputcsv($file, [
+                    $index + 1,
+                    $transfer->asset->asset_code ?? '-',
+                    $transfer->asset->asset_name ?? '-',
+                    $transfer->asset->serial_number ?? '-',
+                    $transfer->fromUser->name ?? '-',
+                    $transfer->toUser->name ?? '-',
+                    $transfer->fromDepartment->name ?? '-',
+                    $transfer->toDepartment->name ?? '-',
+                    $transfer->fromLocation->name ?? '-',
+                    $transfer->toLocation->name ?? '-',
+                    !empty($transfer->transfer_date)
+                        ? date('d M Y', strtotime($transfer->transfer_date))
+                        : optional($transfer->created_at)->format('d M Y'),
+                    $transfer->creator->name ?? '-',
+                    $transfer->notes ?? '-',
+                ]);
+            }
+
+            fclose($file);
+        }, 200, $headers);
     }
 
     public function destroy(AssetTransfer $assetTransfer)
