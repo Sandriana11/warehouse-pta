@@ -26,6 +26,15 @@
             </li>
         @endif
 
+        {{-- ASSET BORROWING --}}
+        <li>
+            <a href="{{ route('borrowings.index') }}"
+               class="{{ request()->routeIs('borrowings.*') ? 'active' : '' }}">
+                <i class="bi bi-box-arrow-up-right"></i>
+                Asset Borrowing
+            </a>
+        </li>
+
         {{-- HELPDESK --}}
         <li>
             <a href="{{ route('tickets.index') }}"
@@ -72,14 +81,6 @@
                    class="{{ request()->routeIs('reports.*') ? 'active' : '' }}">
                     <i class="bi bi-bar-chart-fill"></i>
                     Reports & Analytics
-                </a>
-            </li>
-
-            <li>
-                <a href="{{ route('users.index') }}"
-                   class="{{ request()->routeIs('users.*') ? 'active' : '' }}">
-                    <i class="bi bi-people-fill"></i>
-                    User Management
                 </a>
             </li>
 
@@ -142,6 +143,14 @@
                    class="{{ request()->routeIs('locations.*') ? 'active' : '' }}">
                     <i class="bi bi-geo-alt-fill"></i>
                     Locations
+                </a>
+            </li>
+
+            <li>
+                <a href="{{ route('users.index') }}"
+                   class="{{ request()->routeIs('users.*') ? 'active' : '' }}">
+                    <i class="bi bi-people-fill"></i>
+                    User Management
                 </a>
             </li>
 

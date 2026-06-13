@@ -41,13 +41,23 @@ class AssetController extends Controller
 
     public function create()
     {
-        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $brands = Brand::when(Schema::hasColumn('brands', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $departments = Department::when(Schema::hasColumn('departments', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $users = User::all();
+        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
 
-        return view('assets.create', compact('categories', 'brands', 'departments', 'locations', 'users'));
+        $brands = Brand::when(Schema::hasColumn('brands', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        $departments = Department::when(Schema::hasColumn('departments', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        return view('assets.create', compact('categories', 'brands', 'departments', 'locations'));
     }
 
     public function store(Request $request)
@@ -68,23 +78,51 @@ class AssetController extends Controller
 
         Asset::create($data);
 
-        return redirect()->route('assets.index')->with('success', 'Asset created successfully.');
+        return redirect()
+            ->route('assets.index')
+            ->with('success', 'Asset created successfully.');
     }
 
     public function show(Asset $asset)
     {
-        $asset->load(['category', 'brand', 'department', 'location', 'assignedUser']);
+        $asset->load([
+            'category',
+            'brand',
+            'department',
+            'location',
+            'assignedUser',
+            'stockOpnames.checker',
+            'maintenances',
+            'transfers',
+            'borrowings.user',
+        ]);
 
         return view('assets.show', compact('asset'));
     }
 
     public function edit(Asset $asset)
     {
-        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $brands = Brand::when(Schema::hasColumn('brands', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $departments = Department::when(Schema::hasColumn('departments', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), fn ($q) => $q->where('is_active', true))->get();
-        $users = User::all();
+        $categories = Category::when(Schema::hasColumn('categories', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        $brands = Brand::when(Schema::hasColumn('brands', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        $departments = Department::when(Schema::hasColumn('departments', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        $locations = Location::when(Schema::hasColumn('locations', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('name')
+            ->get();
+
+        $users = User::when($asset->department_id, function ($q) use ($asset) {
+                $q->where('department_id', $asset->department_id);
+            })
+            ->orderBy('name')
+            ->get();
 
         return view('assets.edit', compact('asset', 'categories', 'brands', 'departments', 'locations', 'users'));
     }
@@ -107,7 +145,9 @@ class AssetController extends Controller
 
         $asset->update($data);
 
-        return redirect()->route('assets.index')->with('success', 'Asset updated successfully.');
+        return redirect()
+            ->route('assets.index')
+            ->with('success', 'Asset updated successfully.');
     }
 
     public function label(Asset $asset)
@@ -183,11 +223,22 @@ class AssetController extends Controller
         }, 200, $headers);
     }
 
+    public function getUsersByDepartment($department_id)
+    {
+        $users = User::where('department_id', $department_id)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return response()->json($users);
+    }
+
     public function destroy(Asset $asset)
     {
         $asset->delete();
 
-        return redirect()->route('assets.index')->with('success', 'Asset deleted successfully.');
+        return redirect()
+            ->route('assets.index')
+            ->with('success', 'Asset deleted successfully.');
     }
 
     private function applyFilters($query, Request $request)

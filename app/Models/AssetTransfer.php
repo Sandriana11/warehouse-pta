@@ -19,6 +19,10 @@ class AssetTransfer extends Model
         'created_by',
     ];
 
+    protected $casts = [
+        'transfer_date' => 'date',
+    ];
+
     /*
     |--------------------------------------------------------------------------
     | RELATIONSHIPS

@@ -85,7 +85,7 @@
 
             <div class="col-md-3 mb-4">
                 <label class="form-label fw-semibold">Department</label>
-                <select name="department_id" class="form-select">
+                <select name="department_id" id="department_id" class="form-select">
                     <option value="">Select Department</option>
                     @foreach($departments as $department)
                         <option value="{{ $department->id }}" {{ old('department_id') == $department->id ? 'selected' : '' }}>
@@ -111,13 +111,8 @@
         <div class="row">
             <div class="col-md-4 mb-4">
                 <label class="form-label fw-semibold">Assigned User</label>
-                <select name="assigned_user_id" class="form-select">
-                    <option value="">Select User</option>
-                    @foreach($users as $user)
-                        <option value="{{ $user->id }}" {{ old('assigned_user_id') == $user->id ? 'selected' : '' }}>
-                            {{ $user->name }}
-                        </option>
-                    @endforeach
+                <select name="assigned_user_id" id="assigned_user_id" class="form-select">
+                    <option value="">Select Department First</option>
                 </select>
             </div>
 
@@ -182,5 +177,54 @@
         </button>
     </form>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const departmentSelect = document.getElementById('department_id');
+    const userSelect = document.getElementById('assigned_user_id');
+
+    const oldDepartmentId = "{{ old('department_id') }}";
+    const oldAssignedUserId = "{{ old('assigned_user_id') }}";
+
+    function loadUsersByDepartment(departmentId, selectedUserId = null) {
+        userSelect.innerHTML = '<option value="">Loading...</option>';
+
+        if (!departmentId) {
+            userSelect.innerHTML = '<option value="">Select Department First</option>';
+            return;
+        }
+
+        fetch(`/assets/users-by-department/${departmentId}`)
+            .then(response => response.json())
+            .then(users => {
+                userSelect.innerHTML = '<option value="">Select User</option>';
+
+                if (users.length === 0) {
+                    userSelect.innerHTML = '<option value="">No user in this department</option>';
+                    return;
+                }
+
+                users.forEach(user => {
+                    const selected = selectedUserId == user.id ? 'selected' : '';
+
+                    userSelect.innerHTML += `
+                        <option value="${user.id}" ${selected}>${user.name}</option>
+                    `;
+                });
+            })
+            .catch(() => {
+                userSelect.innerHTML = '<option value="">Failed to load users</option>';
+            });
+    }
+
+    departmentSelect.addEventListener('change', function () {
+        loadUsersByDepartment(this.value);
+    });
+
+    if (oldDepartmentId) {
+        loadUsersByDepartment(oldDepartmentId, oldAssignedUserId);
+    }
+});
+</script>
 
 @endsection

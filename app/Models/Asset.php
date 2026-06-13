@@ -101,6 +101,11 @@ class Asset extends Model
         return $this->hasMany(Ticket::class);
     }
 
+    public function borrowings()
+    {
+        return $this->hasMany(Borrowing::class);
+    }
+
     /*
     |--------------------------------------------------------------------------
     | HELPERS
@@ -130,6 +135,7 @@ class Asset extends Model
             'aktif',
             'available',
             'digunakan',
+            'idle',
         ]);
     }
 

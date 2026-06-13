@@ -7,7 +7,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h2 class="fw-bold mb-1">{{ $ticket->ticket_number }}</h2>
-        <p class="text-muted mb-0">Ticket detail, asset information, attachment, and progress status</p>
+        <p class="text-muted mb-0">Ticket detail, issue analysis, asset information, and closure status</p>
     </div>
 
     <div class="d-flex gap-2">
@@ -25,19 +25,21 @@
 
 @php
     $priorityClass = match($ticket->priority) {
-        'low' => 'bg-secondary-subtle text-secondary',
-        'medium' => 'bg-primary-subtle text-primary',
-        'high' => 'bg-warning-subtle text-warning',
-        'critical' => 'bg-danger-subtle text-danger',
-        default => 'bg-light text-dark',
+        'low' => 'bg-success-subtle text-success',
+        'medium' => 'bg-warning-subtle text-warning',
+        'high' => 'bg-danger-subtle text-danger',
+        'critical' => 'bg-dark text-white',
+        default => 'bg-secondary-subtle text-secondary',
     };
 
     $statusClass = match($ticket->status) {
-        'open' => 'bg-info-subtle text-info',
-        'in_progress' => 'bg-warning-subtle text-warning',
-        'pending' => 'bg-secondary-subtle text-secondary',
+        'open' => 'bg-primary-subtle text-primary',
+        'in_progress' => 'bg-info-subtle text-info',
+        'pending' => 'bg-warning-subtle text-warning',
+        'escalated' => 'bg-danger-subtle text-danger',
         'resolved' => 'bg-success-subtle text-success',
-        'closed' => 'bg-dark text-white',
+        'closed' => 'bg-secondary-subtle text-secondary',
+        'cancelled' => 'bg-dark text-white',
         default => 'bg-light text-dark',
     };
 
@@ -45,6 +47,7 @@
         'open' => 'Open',
         'in_progress' => 'In Progress',
         'pending' => 'Pending',
+        'escalated' => 'Escalated',
         'resolved' => 'Resolved',
         'closed' => 'Closed',
     ];
@@ -54,7 +57,6 @@
 @endphp
 
 <div class="row g-4">
-
     <div class="col-xl-8">
 
         <div class="dashboard-card mb-4">
@@ -63,6 +65,12 @@
                     <h4 class="fw-bold mb-2">{{ $ticket->title }}</h4>
 
                     <div class="d-flex gap-2 flex-wrap">
+                        @if($ticket->category)
+                            <span class="badge bg-light text-dark border px-3 py-2">
+                                Category: {{ ucwords(str_replace('_', ' ', $ticket->category)) }}
+                            </span>
+                        @endif
+
                         <span class="badge {{ $priorityClass }} px-3 py-2">
                             Priority: {{ ucfirst($ticket->priority) }}
                         </span>
@@ -82,7 +90,37 @@
             <hr>
 
             <h6 class="fw-bold mb-2">Issue Description</h6>
-            <p class="text-muted mb-0" style="white-space: pre-line;">{{ $ticket->description }}</p>
+
+            @if($ticket->description)
+                <p class="text-muted mb-0" style="white-space: pre-line;">{{ $ticket->description }}</p>
+            @else
+                <p class="text-muted mb-0">No description provided.</p>
+            @endif
+        </div>
+
+        <div class="dashboard-card mb-4">
+            <h5 class="fw-bold mb-4">Analysis & Action</h5>
+
+            <div class="mb-4">
+                <div class="text-muted small mb-1">Root Cause</div>
+                <div class="fw-semibold" style="white-space: pre-line;">
+                    {{ $ticket->root_cause ?: '-' }}
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <div class="text-muted small mb-1">Action Taken</div>
+                <div class="fw-semibold" style="white-space: pre-line;">
+                    {{ $ticket->action_taken ?: '-' }}
+                </div>
+            </div>
+
+            <div>
+                <div class="text-muted small mb-1">Resolution Summary</div>
+                <div class="fw-semibold" style="white-space: pre-line;">
+                    {{ $ticket->resolution_summary ?: '-' }}
+                </div>
+            </div>
         </div>
 
         <div class="dashboard-card mb-4">
@@ -135,9 +173,7 @@
                     File uploaded by requester / IT support.
                 </div>
             @else
-                <div class="text-muted">
-                    No attachment uploaded.
-                </div>
+                <div class="text-muted">No attachment uploaded.</div>
             @endif
         </div>
 
@@ -159,6 +195,11 @@
             </div>
 
             <div class="info-row">
+                <span>Department</span>
+                <strong>{{ $ticket->user->department->name ?? '-' }}</strong>
+            </div>
+
+            <div class="info-row">
                 <span>Technician</span>
                 <strong>{{ $ticket->technician->name ?? 'Not Assigned' }}</strong>
             </div>
@@ -175,9 +216,27 @@
 
             <div class="info-row">
                 <span>Resolved</span>
-                <strong>
-                    {{ $ticket->resolved_at ? \Carbon\Carbon::parse($ticket->resolved_at)->format('d M Y H:i') : '-' }}
-                </strong>
+                <strong>{{ optional($ticket->resolved_at)->format('d M Y H:i') ?? '-' }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Closed</span>
+                <strong>{{ optional($ticket->closed_at)->format('d M Y H:i') ?? '-' }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Closed By</span>
+                <strong>{{ $ticket->closer->name ?? '-' }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Resolution Time</span>
+                <strong>{{ $ticket->resolution_time }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>User Confirmation</span>
+                <strong>{{ $ticket->user_confirmation ? 'Yes' : 'No' }}</strong>
             </div>
         </div>
 
@@ -185,7 +244,6 @@
             <h5 class="fw-bold mb-4">Progress Timeline</h5>
 
             <div class="timeline">
-
                 @foreach($steps as $key => $label)
                     @php
                         $stepIndex = array_search($key, $statusOrder);
@@ -213,12 +271,10 @@
                         </div>
                     </div>
                 @endforeach
-
             </div>
         </div>
 
     </div>
-
 </div>
 
 @endsection

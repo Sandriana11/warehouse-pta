@@ -7,85 +7,103 @@
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h2 class="fw-bold mb-1">Helpdesk Ticketing</h2>
-        <p class="text-muted mb-0">
-            Manage user issues and asset-related tickets
-        </p>
+        <p class="text-muted mb-0">Manage user issues and asset-related tickets</p>
     </div>
 
-    <a href="{{ route('tickets.create') }}" class="btn btn-primary shadow-sm">
-        <i class="bi bi-plus-circle"></i> Create Ticket
+    <div class="d-flex gap-2 flex-wrap">
+        @if(auth()->user()->role !== 'user')
+    <a href="{{ route('tickets.export-excel', request()->query()) }}" class="btn btn-success">
+        <i class="bi bi-file-earmark-excel"></i> Export Excel
     </a>
+
+    <a href="{{ route('tickets.export-pdf', request()->query()) }}" class="btn btn-danger">
+        <i class="bi bi-file-earmark-pdf"></i> Export PDF
+    </a>
+@endif
+
+        <a href="{{ route('tickets.create') }}" class="btn btn-primary shadow-sm">
+            <i class="bi bi-plus-circle"></i> Create Ticket
+        </a>
+    </div>
 </div>
 
 @if(session('success'))
     <div class="alert alert-success alert-dismissible fade show">
         {{ session('success') }}
-
-        <button type="button"
-                class="btn-close"
-                data-bs-dismiss="alert">
-        </button>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
 @endif
 
 <div class="dashboard-card">
-
     <div class="table-responsive">
-
         <table class="table align-middle enterprise-table">
-
             <thead>
                 <tr>
                     <th>Ticket No</th>
-                    <th>Title</th>
-                    <th>Asset</th>
-                    <th>Asset Owner</th>
+                    <th>Subject</th>
+                    <th>Category</th>
                     <th>Requester</th>
+                    <th>Asset</th>
                     <th>Priority</th>
                     <th>Status</th>
                     <th>Assigned To</th>
-                    <th>Attachment</th>
+                    <th>Resolution Time</th>
                     <th>Created</th>
-                    <th width="180">Actions</th>
+                    <th width="160">Actions</th>
                 </tr>
             </thead>
 
             <tbody>
-
                 @forelse($tickets as $ticket)
-
                     @php
                         $priorityClass = match($ticket->priority) {
-                            'low' => 'bg-secondary-subtle text-secondary',
-                            'medium' => 'bg-primary-subtle text-primary',
-                            'high' => 'bg-warning-subtle text-warning',
-                            'critical' => 'bg-danger-subtle text-danger',
-                            default => 'bg-light text-dark',
+                            'low' => 'bg-success-subtle text-success',
+                            'medium' => 'bg-warning-subtle text-warning',
+                            'high' => 'bg-danger-subtle text-danger',
+                            'critical' => 'bg-dark text-white',
+                            default => 'bg-secondary-subtle text-secondary',
                         };
 
                         $statusClass = match($ticket->status) {
-                            'open' => 'bg-info-subtle text-info',
-                            'in_progress' => 'bg-warning-subtle text-warning',
-                            'pending' => 'bg-secondary-subtle text-secondary',
+                            'open' => 'bg-primary-subtle text-primary',
+                            'in_progress' => 'bg-info-subtle text-info',
+                            'pending' => 'bg-warning-subtle text-warning',
+                            'escalated' => 'bg-danger-subtle text-danger',
                             'resolved' => 'bg-success-subtle text-success',
-                            'closed' => 'bg-dark text-white',
+                            'closed' => 'bg-secondary-subtle text-secondary',
+                            'cancelled' => 'bg-dark text-white',
                             default => 'bg-light text-dark',
                         };
                     @endphp
 
                     <tr>
-
                         <td>
                             <strong>{{ $ticket->ticket_number }}</strong>
                         </td>
 
                         <td>
-                            <div class="fw-semibold">
-                                {{ $ticket->title }}
-                            </div>
-
+                            <div class="fw-semibold">{{ $ticket->title }}</div>
                             <small class="text-muted">
-                                {{ \Illuminate\Support\Str::limit($ticket->description, 45) }}
+                                {{ \Illuminate\Support\Str::limit($ticket->description, 50) }}
+                            </small>
+                        </td>
+
+                        <td>
+                            @if($ticket->category)
+                                <span class="badge bg-light text-dark border px-3 py-2">
+                                    {{ ucwords(str_replace('_', ' ', $ticket->category)) }}
+                                </span>
+                            @else
+                                <span class="text-muted">-</span>
+                            @endif
+                        </td>
+
+                        <td>
+                            <div class="fw-semibold">
+                                {{ $ticket->user->name ?? '-' }}
+                            </div>
+                            <small class="text-muted">
+                                {{ $ticket->user->department->name ?? '-' }}
                             </small>
                         </td>
 
@@ -99,14 +117,6 @@
                             @else
                                 <span class="text-muted">General IT Issue</span>
                             @endif
-                        </td>
-
-                        <td>
-                            {{ $ticket->asset->assignedUser->name ?? '-' }}
-                        </td>
-
-                        <td>
-                            {{ $ticket->user->name ?? '-' }}
                         </td>
 
                         <td>
@@ -126,24 +136,18 @@
                         </td>
 
                         <td>
-                            @if(!empty($ticket->attachment))
-                                <a href="{{ asset('storage/' . $ticket->attachment) }}"
-                                   target="_blank"
-                                   class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-paperclip"></i>
-                                </a>
-                            @else
-                                <span class="text-muted">-</span>
-                            @endif
+                            {{ $ticket->resolution_time }}
                         </td>
 
                         <td>
-                            {{ optional($ticket->created_at)->format('d M Y') }}
+                            <div>{{ optional($ticket->created_at)->format('d M Y') }}</div>
+                            <small class="text-muted">
+                                {{ optional($ticket->created_at)->format('H:i') }}
+                            </small>
                         </td>
 
                         <td>
                             <div class="d-flex gap-2">
-
                                 <a href="{{ route('tickets.show', $ticket->id) }}"
                                    class="btn btn-sm btn-info text-white"
                                    title="View Detail">
@@ -165,34 +169,27 @@
                                         @csrf
                                         @method('DELETE')
 
-                                        <button class="btn btn-sm btn-danger"
+                                        <button type="submit"
+                                                class="btn btn-sm btn-danger"
                                                 title="Delete Ticket">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
                                 @endif
-
                             </div>
                         </td>
-
                     </tr>
 
                 @empty
-
                     <tr>
                         <td colspan="11" class="text-center py-5 text-muted">
                             No tickets found.
                         </td>
                     </tr>
-
                 @endforelse
-
             </tbody>
-
         </table>
-
     </div>
-
 </div>
 
 @endsection

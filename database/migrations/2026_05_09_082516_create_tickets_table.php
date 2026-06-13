@@ -12,15 +12,17 @@ return new class extends Migration
 
             $table->id();
 
+            // Ticket Identity
             $table->string('ticket_number')->unique();
 
+            // Relations
             $table->foreignId('asset_id')
                 ->nullable()
-                ->constrained()
+                ->constrained('assets')
                 ->nullOnDelete();
 
             $table->foreignId('user_id')
-                ->constrained()
+                ->constrained('users')
                 ->cascadeOnDelete();
 
             $table->foreignId('assigned_to')
@@ -28,10 +30,12 @@ return new class extends Migration
                 ->constrained('users')
                 ->nullOnDelete();
 
+            // Issue Detail
+            $table->string('category')->nullable();
             $table->string('title');
+            $table->text('description')->nullable();
 
-            $table->text('description');
-
+            // Priority & Status
             $table->enum('priority', [
                 'low',
                 'medium',
@@ -43,11 +47,30 @@ return new class extends Migration
                 'open',
                 'in_progress',
                 'pending',
+                'escalated',
                 'resolved',
-                'closed'
+                'closed',
+                'cancelled'
             ])->default('open');
 
+            // Analysis & Action
+            $table->text('root_cause')->nullable();
+            $table->text('action_taken')->nullable();
+            $table->text('resolution_summary')->nullable();
+
+            // Attachment
+            $table->string('attachment')->nullable();
+
+            // Closure
             $table->timestamp('resolved_at')->nullable();
+            $table->timestamp('closed_at')->nullable();
+
+            $table->foreignId('closed_by')
+                ->nullable()
+                ->constrained('users')
+                ->nullOnDelete();
+
+            $table->boolean('user_confirmation')->default(false);
 
             $table->timestamps();
         });

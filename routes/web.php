@@ -18,6 +18,7 @@ use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\AssetTransferController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\BorrowingController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\DashboardController;
@@ -69,6 +70,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(['role:super_admin,admin,it_support'])->group(function () {
 
+        Route::get('/assets/users-by-department/{department_id}', [AssetController::class, 'getUsersByDepartment'])
+            ->name('assets.users-by-department');
+
         Route::get('/assets/export/pdf', [AssetController::class, 'exportPdf'])
             ->name('assets.export-pdf');
 
@@ -98,11 +102,76 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     /*
     |--------------------------------------------------------------------------
+    | ASSET BORROWING - USER ACCESS
+    |--------------------------------------------------------------------------
+    */
+
+    Route::middleware(['role:super_admin,admin,it_support,user'])->group(function () {
+
+        Route::get('/borrowings', [BorrowingController::class, 'index'])
+            ->name('borrowings.index');
+
+        Route::get('/borrowings/create', [BorrowingController::class, 'create'])
+            ->name('borrowings.create');
+
+        Route::post('/borrowings', [BorrowingController::class, 'store'])
+            ->name('borrowings.store');
+
+        Route::get('/borrowings/{borrowing}', [BorrowingController::class, 'show'])
+            ->name('borrowings.show');
+
+    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | ASSET BORROWING - ADMIN / IT SUPPORT ACCESS
+    |--------------------------------------------------------------------------
+    */
+
+    Route::middleware(['role:super_admin,admin,it_support'])->group(function () {
+
+        Route::get('/borrowings/{borrowing}/edit', [BorrowingController::class, 'edit'])
+            ->name('borrowings.edit');
+
+        Route::put('/borrowings/{borrowing}', [BorrowingController::class, 'update'])
+            ->name('borrowings.update');
+
+        Route::patch('/borrowings/{borrowing}', [BorrowingController::class, 'update']);
+
+        Route::delete('/borrowings/{borrowing}', [BorrowingController::class, 'destroy'])
+            ->name('borrowings.destroy');
+
+        Route::post('/borrowings/{borrowing}/approve', [BorrowingController::class, 'approve'])
+            ->name('borrowings.approve');
+
+        Route::post('/borrowings/{borrowing}/reject', [BorrowingController::class, 'reject'])
+            ->name('borrowings.reject');
+
+        Route::get('/borrowings/{borrowing}/return', [BorrowingController::class, 'returnForm'])
+            ->name('borrowings.return-form');
+
+        Route::post('/borrowings/{borrowing}/return', [BorrowingController::class, 'returnAsset'])
+            ->name('borrowings.return');
+
+    });
+
+    /*
+    |--------------------------------------------------------------------------
     | HELPDESK TICKETING
     |--------------------------------------------------------------------------
     */
 
-    Route::resource('tickets', TicketController::class);
+    Route::middleware(['role:super_admin,admin,it_support,user'])->group(function () {
+
+        Route::get('/tickets/export/excel', [TicketController::class, 'exportExcel'])
+            ->name('tickets.export.excel');
+
+        Route::get('/tickets/export/pdf', [TicketController::class, 'exportPdf'])
+            ->name('tickets.export.pdf');
+
+        Route::resource('tickets', TicketController::class);
+
+    });
 
     /*
     |--------------------------------------------------------------------------
