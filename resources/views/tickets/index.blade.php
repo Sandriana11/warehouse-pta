@@ -12,14 +12,14 @@
 
     <div class="d-flex gap-2 flex-wrap">
         @if(auth()->user()->role !== 'user')
-    <a href="{{ route('tickets.export-excel', request()->query()) }}" class="btn btn-success">
-        <i class="bi bi-file-earmark-excel"></i> Export Excel
-    </a>
+            <a href="{{ route('tickets.export.excel', request()->query()) }}" class="btn btn-success shadow-sm">
+                <i class="bi bi-file-earmark-excel"></i> Export Excel
+            </a>
 
-    <a href="{{ route('tickets.export-pdf', request()->query()) }}" class="btn btn-danger">
-        <i class="bi bi-file-earmark-pdf"></i> Export PDF
-    </a>
-@endif
+            <a href="{{ route('tickets.export.pdf', request()->query()) }}" class="btn btn-danger shadow-sm">
+                <i class="bi bi-file-earmark-pdf"></i> Export PDF
+            </a>
+        @endif
 
         <a href="{{ route('tickets.create') }}" class="btn btn-primary shadow-sm">
             <i class="bi bi-plus-circle"></i> Create Ticket
@@ -28,7 +28,7 @@
 </div>
 
 @if(session('success'))
-    <div class="alert alert-success alert-dismissible fade show">
+    <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm">
         {{ session('success') }}
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
@@ -36,7 +36,7 @@
 
 <div class="dashboard-card">
     <div class="table-responsive">
-        <table class="table align-middle enterprise-table">
+        <table class="table align-middle enterprise-table mb-0">
             <thead>
                 <tr>
                     <th>Ticket No</th>
@@ -49,7 +49,7 @@
                     <th>Assigned To</th>
                     <th>Resolution Time</th>
                     <th>Created</th>
-                    <th width="160">Actions</th>
+                    <th width="170" class="text-center">Actions</th>
                 </tr>
             </thead>
 
@@ -61,6 +61,7 @@
                             'medium' => 'bg-warning-subtle text-warning',
                             'high' => 'bg-danger-subtle text-danger',
                             'critical' => 'bg-dark text-white',
+                            'vip' => 'bg-primary-subtle text-primary',
                             default => 'bg-secondary-subtle text-secondary',
                         };
 
@@ -78,24 +79,20 @@
 
                     <tr>
                         <td>
-                            <strong>{{ $ticket->ticket_number }}</strong>
+                            <strong>{{ $ticket->ticket_number ?? '-' }}</strong>
                         </td>
 
                         <td>
-                            <div class="fw-semibold">{{ $ticket->title }}</div>
+                            <div class="fw-semibold">{{ $ticket->title ?? '-' }}</div>
                             <small class="text-muted">
-                                {{ \Illuminate\Support\Str::limit($ticket->description, 50) }}
+                                {{ \Illuminate\Support\Str::limit($ticket->description ?? '-', 50) }}
                             </small>
                         </td>
 
                         <td>
-                            @if($ticket->category)
-                                <span class="badge bg-light text-dark border px-3 py-2">
-                                    {{ ucwords(str_replace('_', ' ', $ticket->category)) }}
-                                </span>
-                            @else
-                                <span class="text-muted">-</span>
-                            @endif
+                            <span class="badge bg-light text-dark border px-3 py-2">
+                                {{ $ticket->category_label }}
+                            </span>
                         </td>
 
                         <td>
@@ -121,14 +118,22 @@
 
                         <td>
                             <span class="badge {{ $priorityClass }} px-3 py-2">
-                                {{ ucfirst($ticket->priority) }}
+                                {{ $ticket->priority_label }}
                             </span>
                         </td>
 
                         <td>
                             <span class="badge {{ $statusClass }} px-3 py-2">
-                                {{ ucwords(str_replace('_', ' ', $ticket->status)) }}
+                                {{ $ticket->status_label }}
                             </span>
+
+                            @if($ticket->status === 'cancelled')
+                                <div>
+                                    <small class="text-muted">
+                                        Cancelled by {{ $ticket->canceller->name ?? '-' }}
+                                    </small>
+                                </div>
+                            @endif
                         </td>
 
                         <td>
@@ -136,7 +141,7 @@
                         </td>
 
                         <td>
-                            {{ $ticket->resolution_time }}
+                            {{ $ticket->resolution_time ?? '-' }}
                         </td>
 
                         <td>
@@ -147,22 +152,28 @@
                         </td>
 
                         <td>
-                            <div class="d-flex gap-2">
+                            <div class="ticket-action-buttons justify-content-center">
                                 <a href="{{ route('tickets.show', $ticket->id) }}"
-                                   class="btn btn-sm btn-info text-white"
+                                   class="btn btn-sm btn-info text-white shadow-sm"
                                    title="View Detail">
                                     <i class="bi bi-eye"></i>
                                 </a>
 
-                                @if(Auth::user()->role !== 'user' || $ticket->user_id === Auth::id())
+                                @if(auth()->user()->role === 'user')
+                                    @if($ticket->user_id === auth()->id() && $ticket->canBeCancelledByUser())
+                                        <a href="{{ route('tickets.cancel-form', $ticket->id) }}"
+                                           class="btn btn-sm btn-danger shadow-sm"
+                                           title="Cancel Ticket">
+                                            <i class="bi bi-x-circle"></i>
+                                        </a>
+                                    @endif
+                                @else
                                     <a href="{{ route('tickets.edit', $ticket->id) }}"
-                                       class="btn btn-sm btn-light"
+                                       class="btn btn-sm btn-light shadow-sm"
                                        title="Edit Ticket">
                                         <i class="bi bi-pencil"></i>
                                     </a>
-                                @endif
 
-                                @if(Auth::user()->role !== 'user')
                                     <form action="{{ route('tickets.destroy', $ticket->id) }}"
                                           method="POST"
                                           onsubmit="return confirm('Are you sure you want to delete this ticket?')">
@@ -170,7 +181,7 @@
                                         @method('DELETE')
 
                                         <button type="submit"
-                                                class="btn btn-sm btn-danger"
+                                                class="btn btn-sm btn-danger shadow-sm"
                                                 title="Delete Ticket">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -193,3 +204,45 @@
 </div>
 
 @endsection
+
+@push('styles')
+<style>
+    .enterprise-table thead th {
+        background: #f8fafc;
+        font-size: 12px;
+        font-weight: 800;
+        text-transform: uppercase;
+        border-bottom: 1px solid #e5e7eb;
+        white-space: nowrap;
+        padding: 14px 12px;
+    }
+
+    .enterprise-table tbody td {
+        vertical-align: middle;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 13px;
+        padding: 13px 12px;
+        white-space: nowrap;
+    }
+
+    .ticket-action-buttons {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+    }
+
+    .ticket-action-buttons .btn {
+        width: 31px;
+        height: 31px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .ticket-action-buttons form {
+        margin: 0;
+    }
+</style>
+@endpush

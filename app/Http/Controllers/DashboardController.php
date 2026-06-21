@@ -132,19 +132,14 @@ class DashboardController extends Controller
         $resolvedTickets = Ticket::where('status', 'resolved')->count();
         $closedTickets = Ticket::where('status', 'closed')->count();
 
-        $activeTickets = Ticket::whereIn('status', [
-            'open',
-            'in_progress',
-            'pending',
-            'escalated'
-        ])->count();
+        $activeTickets = Ticket::whereIn('status', ['open', 'in_progress', 'pending', 'escalated'])->count();
 
         $closedThisMonth = Ticket::where('status', 'closed')
             ->whereMonth('closed_at', now()->month)
             ->whereYear('closed_at', now()->year)
             ->count();
 
-        $criticalTickets = Ticket::where('priority', 'critical')
+        $criticalTickets = Ticket::whereIn('priority', ['critical', 'vip'])
             ->whereNotIn('status', ['closed', 'resolved', 'cancelled'])
             ->count();
 
@@ -189,7 +184,6 @@ class DashboardController extends Controller
             'pendingBorrowings',
             'activeBorrowings',
             'totalStockOpname',
-
             'openTickets',
             'inProgressTickets',
             'pendingTickets',
@@ -199,18 +193,15 @@ class DashboardController extends Controller
             'activeTickets',
             'closedThisMonth',
             'criticalTickets',
-
             'maintenanceDue',
             'warrantyExpiring',
             'slaAchievement',
-
             'categories',
             'departments',
             'recentTickets',
             'recentAssets',
             'filteredAssets',
             'filteredTickets',
-
             'ticketTrend',
             'assetCategoryChart',
             'assetDepartmentChart',
@@ -223,26 +214,62 @@ class DashboardController extends Controller
 
     public function notifications()
     {
+        $latestTickets = Schema::hasTable('tickets')
+            ? Ticket::with(['user', 'user.department'])
+                ->whereDate('created_at', today())
+                ->latest()
+                ->take(5)
+                ->get()
+                ->map(function ($ticket) {
+                    $priorityBadge = match ($ticket->priority) {
+                        'vip' => 'bg-primary',
+                        'critical' => 'bg-dark',
+                        'high' => 'bg-danger',
+                        'medium' => 'bg-warning text-dark',
+                        'low' => 'bg-success',
+                        default => 'bg-secondary',
+                    };
+
+                    return [
+                        'id' => $ticket->id,
+                        'ticket_number' => $ticket->ticket_number ?? '-',
+                        'title' => $ticket->title ?? '-',
+                        'requester' => $ticket->user->name ?? '-',
+                        'priority_label' => $ticket->priority_label ?? strtoupper($ticket->priority ?? '-'),
+                        'priority_badge' => $priorityBadge,
+                        'created_at' => optional($ticket->created_at)->format('d M Y H:i'),
+                        'url' => route('tickets.show', $ticket->id),
+                    ];
+                })
+            : collect();
+
         return response()->json([
             'total' => $this->notificationTotal(),
             'ticket_baru' => Schema::hasTable('tickets')
                 ? Ticket::whereDate('created_at', today())->count()
                 : 0,
             'asset_rusak' => Schema::hasColumn('assets', 'status')
-                ? Asset::whereIn('status', ['damaged', 'rusak', 'broken', 'repair', 'maintenance'])->count()
+                ? Asset::whereIn('status', ['damaged', 'rusak', 'broken', 'repair', 'maintenance', 'under_maintenance'])->count()
                 : 0,
             'maintenance_due' => $this->countMaintenanceDue(),
             'warranty_expiring' => $this->countWarrantyExpiring(),
+            'latest_tickets' => $latestTickets,
+
+            'ticket_url' => route('tickets.index'),
+            'asset_url' => route('assets.index', ['asset_status' => 'damaged']),
+            'maintenance_url' => route('maintenances.index'),
+            'warranty_url' => route('assets.index'),
         ]);
     }
 
-  public function exportPdf(Request $request)
-{
-    if (auth()->user()->role === 'user') {
-        abort(403, 'Unauthorized export access.');
-    }
+    public function exportPdf(Request $request)
+    {
+        if (auth()->user()->role === 'user') {
+            abort(403, 'Unauthorized export access.');
+        }
 
-    $assets = Asset::latest()->get();
+        $assets = Asset::latest()->get();
+
         $tickets = Ticket::with(['asset', 'user', 'technician'])
             ->latest()
             ->take(50)
@@ -260,17 +287,28 @@ class DashboardController extends Controller
             ? Ticket::whereDate('created_at', today())->count()
             : 0;
 
-        return $ticketToday + $this->countMaintenanceDue() + $this->countWarrantyExpiring();
+        $assetDamaged = Schema::hasColumn('assets', 'status')
+            ? Asset::whereIn('status', ['damaged', 'rusak', 'broken', 'repair', 'maintenance', 'under_maintenance'])->count()
+            : 0;
+
+        return $ticketToday
+            + $assetDamaged
+            + $this->countMaintenanceDue()
+            + $this->countWarrantyExpiring();
     }
 
     private function countMaintenanceDue()
     {
-        if (Schema::hasTable('maintenances') && Schema::hasColumn('maintenances', 'maintenance_date')) {
-            return Maintenance::whereBetween('maintenance_date', [today(), today()->addDays(7)])->count();
+        if (! Schema::hasTable('maintenances')) {
+            return 0;
         }
 
-        if (Schema::hasColumn('assets', 'next_maintenance_date')) {
-            return Asset::whereBetween('next_maintenance_date', [today(), today()->addDays(7)])->count();
+        if (Schema::hasColumn('maintenances', 'next_maintenance_date')) {
+            return Maintenance::whereDate('next_maintenance_date', '<=', now()->addDays(7))->count();
+        }
+
+        if (Schema::hasColumn('maintenances', 'maintenance_date')) {
+            return Maintenance::whereDate('maintenance_date', '<=', now()->addDays(7))->count();
         }
 
         return 0;
@@ -278,153 +316,150 @@ class DashboardController extends Controller
 
     private function countWarrantyExpiring()
     {
-        foreach (['warranty_expiry', 'warranty_expired_at', 'warranty_expiry_date', 'warranty_end_date'] as $column) {
-            if (Schema::hasColumn('assets', $column)) {
-                return Asset::whereBetween($column, [today(), today()->addDays(30)])->count();
-            }
+        if (! Schema::hasColumn('assets', 'warranty_expiry')) {
+            return 0;
         }
 
-        return 0;
+        return Asset::whereNotNull('warranty_expiry')
+            ->whereDate('warranty_expiry', '>=', now())
+            ->whereDate('warranty_expiry', '<=', now()->addDays(30))
+            ->count();
     }
 
     private function calculateSlaAchievement()
     {
-        $totalClosed = Ticket::whereIn('status', ['resolved', 'closed'])->count();
-
-        if ($totalClosed === 0) {
-            return 100;
+        if (! Schema::hasTable('tickets')) {
+            return 0;
         }
 
-        $closedWithResolution = Ticket::whereIn('status', ['resolved', 'closed'])
+        $resolvedTickets = Ticket::whereIn('status', ['resolved', 'closed'])
             ->whereNotNull('resolved_at')
             ->count();
 
-        return round(($closedWithResolution / $totalClosed) * 100);
+        $totalTickets = Ticket::whereIn('status', ['resolved', 'closed'])->count();
+
+        if ($totalTickets <= 0) {
+            return 0;
+        }
+
+        return round(($resolvedTickets / $totalTickets) * 100);
     }
 
     private function ticketTrend($dateFrom = null, $dateTo = null)
     {
-        $start = $dateFrom ?: now()->subDays(6)->startOfDay();
-        $end = $dateTo ?: now()->endOfDay();
+        $start = $dateFrom ? Carbon::parse($dateFrom)->startOfDay() : now()->subDays(6)->startOfDay();
+        $end = $dateTo ? Carbon::parse($dateTo)->endOfDay() : now()->endOfDay();
+
+        $period = CarbonPeriod::create($start, $end);
 
         $labels = [];
-        $opened = [];
-        $resolved = [];
+        $data = [];
 
-        foreach (CarbonPeriod::create($start, $end) as $date) {
+        foreach ($period as $date) {
             $labels[] = $date->format('d M');
 
-            $opened[] = Ticket::whereDate('created_at', $date)->count();
-
-            $resolved[] = Ticket::whereDate('resolved_at', $date)
-                ->whereIn('status', ['resolved', 'closed'])
-                ->count();
+            $data[] = Ticket::whereDate('created_at', $date)->count();
         }
-
-        return compact('labels', 'opened', 'resolved');
-    }
-
-    private function assetCategoryChart()
-    {
-        if (! Schema::hasColumn('assets', 'category_id') || ! Schema::hasTable('categories')) {
-            return ['labels' => ['No Data'], 'series' => [0]];
-        }
-
-        $data = Asset::query()
-            ->selectRaw('categories.name as label, COUNT(assets.id) as total')
-            ->leftJoin('categories', 'categories.id', '=', 'assets.category_id')
-            ->groupBy('categories.name')
-            ->orderByDesc('total')
-            ->get();
 
         return [
-            'labels' => $data->pluck('label')->map(fn ($v) => $v ?: 'Uncategorized')->toArray(),
-            'series' => $data->pluck('total')->toArray(),
+            'labels' => $labels,
+            'data' => $data,
         ];
     }
 
-    private function assetDepartmentChart()
-    {
-        if (! Schema::hasColumn('assets', 'department_id') || ! Schema::hasTable('departments')) {
-            return ['labels' => ['No Data'], 'series' => [0]];
-        }
-
-        $data = Asset::query()
-            ->selectRaw('departments.name as label, COUNT(assets.id) as total')
-            ->leftJoin('departments', 'departments.id', '=', 'assets.department_id')
-            ->groupBy('departments.name')
-            ->orderByDesc('total')
-            ->get();
-
-        return [
-            'labels' => $data->pluck('label')->map(fn ($v) => $v ?: 'No Department')->toArray(),
-            'series' => $data->pluck('total')->toArray(),
-        ];
+   private function assetCategoryChart()
+{
+    if (! Schema::hasTable('categories') || ! Schema::hasColumn('assets', 'category_id')) {
+        return ['labels' => [], 'data' => []];
     }
+
+    $rows = Category::orderBy('name')->get();
+
+    return [
+        'labels' => $rows->pluck('name'),
+        'data' => $rows->map(function ($category) {
+            return Asset::where('category_id', $category->id)->count();
+        }),
+    ];
+}
+
+   private function assetDepartmentChart()
+{
+    if (! Schema::hasTable('departments') || ! Schema::hasColumn('assets', 'department_id')) {
+        return ['labels' => [], 'data' => []];
+    }
+
+    $rows = Department::orderBy('name')->get();
+
+    return [
+        'labels' => $rows->pluck('name'),
+        'data' => $rows->map(function ($department) {
+            return Asset::where('department_id', $department->id)->count();
+        }),
+    ];
+}
 
     private function ticketPriorityChart()
     {
-        $data = Ticket::query()
-            ->selectRaw('priority as label, COUNT(id) as total')
-            ->groupBy('priority')
-            ->orderByDesc('total')
-            ->get();
+        $priorities = ['low', 'medium', 'high', 'critical', 'vip'];
 
         return [
-            'labels' => $data->pluck('label')->map(fn ($v) => ucfirst($v ?: 'Unknown'))->toArray(),
-            'series' => $data->pluck('total')->toArray(),
+            'labels' => ['Low', 'Medium', 'High', 'Critical', 'VIP'],
+            'data' => collect($priorities)->map(fn ($priority) => Ticket::where('priority', $priority)->count()),
         ];
     }
 
     private function ticketCategoryChart()
     {
-        if (! Schema::hasColumn('tickets', 'category')) {
-            return ['labels' => ['No Data'], 'series' => [0]];
-        }
-
-        $data = Ticket::query()
-            ->selectRaw('category as label, COUNT(id) as total')
-            ->groupBy('category')
-            ->orderByDesc('total')
-            ->get();
+        $categories = [
+            'hardware' => 'Hardware',
+            'software' => 'Software',
+            'network' => 'Network',
+            'account' => 'Account',
+            'microsoft_365' => 'Microsoft 365',
+            'printer' => 'Printer',
+            'others' => 'Others',
+        ];
 
         return [
-            'labels' => $data->pluck('label')->map(fn ($v) => ucwords(str_replace('_', ' ', $v ?: 'Uncategorized')))->toArray(),
-            'series' => $data->pluck('total')->toArray(),
+            'labels' => collect($categories)->values(),
+            'data' => collect($categories)->keys()->map(fn ($category) => Ticket::where('category', $category)->count()),
         ];
     }
 
     private function ticketStatusChart()
     {
-        $data = Ticket::query()
-            ->selectRaw('status as label, COUNT(id) as total')
-            ->groupBy('status')
-            ->orderByDesc('total')
-            ->get();
+        $statuses = [
+            'open' => 'Open',
+            'in_progress' => 'In Progress',
+            'pending' => 'Pending',
+            'escalated' => 'Escalated',
+            'resolved' => 'Resolved',
+            'closed' => 'Closed',
+            'cancelled' => 'Cancelled',
+        ];
 
         return [
-            'labels' => $data->pluck('label')->map(fn ($v) => ucwords(str_replace('_', ' ', $v ?: 'Unknown')))->toArray(),
-            'series' => $data->pluck('total')->toArray(),
+            'labels' => collect($statuses)->values(),
+            'data' => collect($statuses)->keys()->map(fn ($status) => Ticket::where('status', $status)->count()),
         ];
     }
 
     private function ticketDepartmentChart()
     {
-        if (! Schema::hasColumn('users', 'department_id') || ! Schema::hasTable('departments')) {
-            return ['labels' => ['No Data'], 'series' => [0]];
+        if (! Schema::hasTable('departments')) {
+            return ['labels' => [], 'data' => []];
         }
 
-        $data = Ticket::query()
-            ->selectRaw('departments.name as label, COUNT(tickets.id) as total')
-            ->leftJoin('users', 'users.id', '=', 'tickets.user_id')
-            ->leftJoin('departments', 'departments.id', '=', 'users.department_id')
-            ->groupBy('departments.name')
-            ->orderByDesc('total')
-            ->get();
+        $departments = Department::orderBy('name')->get();
 
         return [
-            'labels' => $data->pluck('label')->map(fn ($v) => $v ?: 'No Department')->toArray(),
-            'series' => $data->pluck('total')->toArray(),
+            'labels' => $departments->pluck('name'),
+            'data' => $departments->map(function ($department) {
+                return Ticket::whereHas('user', function ($q) use ($department) {
+                    $q->where('department_id', $department->id);
+                })->count();
+            }),
         ];
     }
 }

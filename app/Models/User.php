@@ -14,11 +14,6 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
     protected $fillable = [
         'nip',
         'name',
@@ -32,21 +27,11 @@ class User extends Authenticatable
         'job_title_id',
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
@@ -88,7 +73,7 @@ class User extends Authenticatable
 
     /*
     |--------------------------------------------------------------------------
-    | HELPERS
+    | ROLE HELPERS
     |--------------------------------------------------------------------------
     */
 
@@ -110,5 +95,45 @@ class User extends Authenticatable
     public function isUser()
     {
         return $this->role === 'user';
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | TICKET PRIORITY HELPER
+    |--------------------------------------------------------------------------
+    */
+
+    public function ticketPriorityByJobTitle()
+    {
+        $jobTitle = strtolower($this->jobTitle->name ?? '');
+
+        if (
+            str_contains($jobTitle, 'director') ||
+            str_contains($jobTitle, 'direktur')
+        ) {
+            return 'vip';
+        }
+
+        if (
+            str_contains($jobTitle, 'manager') ||
+            str_contains($jobTitle, 'mgr') ||
+            str_contains($jobTitle, 'spv') ||
+            str_contains($jobTitle, 'supervisor') ||
+            str_contains($jobTitle, 'deputy')
+        ) {
+            return 'high';
+        }
+
+        return 'medium';
+    }
+
+    public function ticketPriorityLabel()
+    {
+        return match ($this->ticketPriorityByJobTitle()) {
+            'vip' => 'VIP',
+            'high' => 'High',
+            'medium' => 'Medium',
+            default => 'Medium',
+        };
     }
 }

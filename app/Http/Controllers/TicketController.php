@@ -20,8 +20,10 @@ class TicketController extends Controller
             'asset.assignedUser',
             'user',
             'user.department',
+            'user.jobTitle',
             'technician',
             'closer',
+            'canceller',
         ])->latest();
 
         if (Auth::user()->role === 'user') {
@@ -41,7 +43,9 @@ class TicketController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('tickets.create', compact('assets', 'users'));
+        $autoPriority = Auth::user()->ticketPriorityByJobTitle();
+
+        return view('tickets.create', compact('assets', 'users', 'autoPriority'));
     }
 
     public function store(Request $request)
@@ -51,7 +55,6 @@ class TicketController extends Controller
             'category' => 'required|string|max:100',
             'title' => 'required|string|max:255',
             'description' => 'required|string',
-            'priority' => 'required|in:low,medium,high,critical',
             'assigned_to' => 'nullable|exists:users,id',
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx|max:5120',
         ]);
@@ -66,8 +69,9 @@ class TicketController extends Controller
             'category' => $request->category,
             'title' => $request->title,
             'description' => $request->description,
-            'priority' => $request->priority,
+            'priority' => Auth::user()->ticketPriorityByJobTitle(),
             'status' => 'open',
+            'progress_started_at' => null,
         ];
 
         if ($request->hasFile('attachment')) {
@@ -92,8 +96,10 @@ class TicketController extends Controller
             'asset.location',
             'user',
             'user.department',
+            'user.jobTitle',
             'technician',
             'closer',
+            'canceller',
         ]);
 
         return view('tickets.show', compact('ticket'));
@@ -101,7 +107,11 @@ class TicketController extends Controller
 
     public function edit(Ticket $ticket)
     {
-        $this->authorizeTicketAccess($ticket);
+        if (Auth::user()->role === 'user') {
+            abort(403, 'Users are not allowed to edit submitted tickets.');
+        }
+
+        $ticket->load(['user', 'user.department', 'user.jobTitle']);
 
         $assets = $this->getAvailableAssets();
 
@@ -114,14 +124,16 @@ class TicketController extends Controller
 
     public function update(Request $request, Ticket $ticket)
     {
-        $this->authorizeTicketAccess($ticket);
+        if (Auth::user()->role === 'user') {
+            abort(403, 'Users are not allowed to update submitted tickets.');
+        }
 
         $request->validate([
             'asset_id' => 'nullable|exists:assets,id',
             'category' => 'required|string|max:100',
             'title' => 'required|string|max:255',
             'description' => 'required|string',
-            'priority' => 'required|in:low,medium,high,critical',
+            'priority' => 'required|in:low,medium,high,critical,vip',
             'status' => 'required|in:open,in_progress,pending,escalated,resolved,closed,cancelled',
             'assigned_to' => 'nullable|exists:users,id',
             'root_cause' => 'nullable|string',
@@ -131,47 +143,65 @@ class TicketController extends Controller
             'attachment' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx,xls,xlsx|max:5120',
         ]);
 
-        $this->authorizeAssetAccess($request->asset_id);
+        $data = $request->only([
+            'asset_id',
+            'category',
+            'title',
+            'description',
+            'priority',
+            'status',
+            'assigned_to',
+            'root_cause',
+            'action_taken',
+            'resolution_summary',
+        ]);
 
-        if (Auth::user()->role === 'user') {
-            $data = $request->only([
-                'asset_id',
-                'category',
-                'title',
-                'description',
-                'priority',
-            ]);
-        } else {
-            $data = $request->only([
-                'asset_id',
-                'category',
-                'title',
-                'description',
-                'priority',
-                'status',
-                'assigned_to',
-                'root_cause',
-                'action_taken',
-                'resolution_summary',
-            ]);
+        $data['user_confirmation'] = $request->boolean('user_confirmation');
 
-            $data['user_confirmation'] = $request->boolean('user_confirmation');
+        if ($request->status === 'in_progress' && empty($ticket->progress_started_at)) {
+            $data['progress_started_at'] = now();
+        }
 
-            if (in_array($request->status, ['resolved', 'closed'])) {
-                $data['resolved_at'] = $ticket->resolved_at ?: now();
+        if (in_array($request->status, ['resolved', 'closed'])) {
+            if (empty($ticket->progress_started_at)) {
+                $data['progress_started_at'] = now();
             }
 
-            if ($request->status === 'closed') {
-                $data['closed_at'] = $ticket->closed_at ?: now();
-                $data['closed_by'] = $ticket->closed_by ?: Auth::id();
-            }
+            $data['resolved_at'] = $ticket->resolved_at ?: now();
+        }
 
-            if (! in_array($request->status, ['resolved', 'closed'])) {
-                $data['resolved_at'] = null;
-                $data['closed_at'] = null;
-                $data['closed_by'] = null;
-                $data['user_confirmation'] = false;
+        if ($request->status === 'closed') {
+            $data['closed_at'] = $ticket->closed_at ?: now();
+            $data['closed_by'] = $ticket->closed_by ?: Auth::id();
+        }
+
+        if ($request->status === 'cancelled') {
+            $data['cancelled_at'] = $ticket->cancelled_at ?: now();
+            $data['cancelled_by'] = $ticket->cancelled_by ?: Auth::id();
+
+            if (empty($ticket->cancel_reason)) {
+                $data['cancel_reason'] = 'Cancelled by administrator or IT support.';
             }
+        }
+
+        if (! in_array($request->status, ['resolved', 'closed'])) {
+            $data['resolved_at'] = null;
+        }
+
+        if ($request->status !== 'closed') {
+            $data['closed_at'] = null;
+            $data['closed_by'] = null;
+            $data['user_confirmation'] = false;
+        }
+
+        if ($request->status !== 'cancelled') {
+            $data['cancel_reason'] = null;
+            $data['cancelled_at'] = null;
+            $data['cancelled_by'] = null;
+        }
+
+        if ($request->status === 'open') {
+            $data['progress_started_at'] = null;
         }
 
         if ($request->hasFile('attachment')) {
@@ -183,6 +213,37 @@ class TicketController extends Controller
         return redirect()
             ->route('tickets.index')
             ->with('success', 'Ticket updated successfully.');
+    }
+
+    public function cancelForm(Ticket $ticket)
+    {
+        $this->authorizeUserCancelAccess($ticket);
+
+        return view('tickets.cancel', compact('ticket'));
+    }
+
+    public function cancel(Request $request, Ticket $ticket)
+    {
+        $this->authorizeUserCancelAccess($ticket);
+
+        $request->validate([
+            'cancel_reason' => 'required|string|min:10|max:2000',
+        ]);
+
+        $ticket->update([
+            'status' => 'cancelled',
+            'cancel_reason' => $request->cancel_reason,
+            'cancelled_by' => Auth::id(),
+            'cancelled_at' => now(),
+            'resolved_at' => null,
+            'closed_at' => null,
+            'closed_by' => null,
+            'user_confirmation' => false,
+        ]);
+
+        return redirect()
+            ->route('tickets.index')
+            ->with('success', 'Ticket has been cancelled successfully.');
     }
 
     public function destroy(Ticket $ticket)
@@ -200,6 +261,10 @@ class TicketController extends Controller
 
     public function exportExcel()
     {
+        if (Auth::user()->role === 'user') {
+            abort(403);
+        }
+
         return Excel::download(
             new TicketsExport,
             'helpdesk-tickets-' . now()->format('Ymd-His') . '.xlsx'
@@ -208,17 +273,19 @@ class TicketController extends Controller
 
     public function exportPdf()
     {
+        if (Auth::user()->role === 'user') {
+            abort(403);
+        }
+
         $query = Ticket::with([
             'asset',
             'user',
             'user.department',
+            'user.jobTitle',
             'technician',
             'closer',
+            'canceller',
         ])->latest();
-
-        if (Auth::user()->role === 'user') {
-            $query->where('user_id', Auth::id());
-        }
 
         $tickets = $query->get();
 
@@ -259,6 +326,21 @@ class TicketController extends Controller
             Asset::where('id', $assetId)
                 ->where('assigned_user_id', Auth::id())
                 ->firstOrFail();
+        }
+    }
+
+    private function authorizeUserCancelAccess(Ticket $ticket): void
+    {
+        if (Auth::user()->role !== 'user') {
+            abort(403, 'Only requesters can cancel their own tickets from this page.');
+        }
+
+        if ($ticket->user_id !== Auth::id()) {
+            abort(403, 'You can only cancel your own ticket.');
+        }
+
+        if (! $ticket->canBeCancelledByUser()) {
+            abort(403, 'This ticket can no longer be cancelled.');
         }
     }
 

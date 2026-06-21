@@ -13,7 +13,6 @@
 
     {{-- Custom Style --}}
     <style>
-
         body {
             margin: 0;
             padding: 0;
@@ -40,6 +39,7 @@
             color: white;
             min-height: 100vh;
             padding: 20px;
+            flex-shrink: 0;
         }
 
         .sidebar-title {
@@ -85,6 +85,7 @@
             flex: 1;
             display: flex;
             flex-direction: column;
+            min-width: 0;
         }
 
         /* ================= NAVBAR ================= */
@@ -122,6 +123,8 @@
 
         .content {
             padding: 25px;
+            width: 100%;
+            overflow-x: hidden;
         }
 
         /* ================= CARD ================= */
@@ -133,6 +136,81 @@
             box-shadow: 0 4px 15px rgba(15, 23, 42, 0.08);
         }
 
+        /* ================= TABLE FIX ================= */
+
+        .table-responsive {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+        }
+
+        /* ================= PAGINATION FIX ================= */
+
+        .pagination {
+            margin-bottom: 0;
+        }
+
+        .pagination svg {
+            width: 18px !important;
+            height: 18px !important;
+        }
+
+        nav[role="navigation"] svg {
+            width: 18px !important;
+            height: 18px !important;
+        }
+
+        nav[role="navigation"] p {
+            margin-bottom: 0;
+        }
+
+        nav[role="navigation"] .flex {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        nav[role="navigation"] a,
+        nav[role="navigation"] span {
+            text-decoration: none;
+        }
+
+        /* ================= BUTTON / ICON FIX ================= */
+
+        .btn i {
+            line-height: 1;
+        }
+
+        .action-buttons {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: nowrap;
+        }
+
+        .action-buttons .btn {
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ================= RESPONSIVE ================= */
+
+        @media (max-width: 992px) {
+            .sidebar {
+                width: 220px;
+            }
+
+            .content {
+                padding: 18px;
+            }
+        }
     </style>
 
     @stack('styles')

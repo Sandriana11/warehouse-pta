@@ -23,9 +23,29 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\DashboardController;
 
+/*
+|--------------------------------------------------------------------------
+| PORTAL
+|--------------------------------------------------------------------------
+*/
+
 Route::get('/', function () {
-    return redirect()->route('dashboard');
-});
+    return view('portal.index');
+})->name('portal');
+
+Route::get('/inventory-it', function () {
+    return redirect()->route('login');
+})->name('inventory.login');
+
+Route::get('/warehouse', function () {
+    return redirect('https://warehouse.pakarti.com');
+})->name('warehouse');
+
+/*
+|--------------------------------------------------------------------------
+| AUTHENTICATED ROUTES
+|--------------------------------------------------------------------------
+*/
 
 Route::middleware(['auth', 'verified'])->group(function () {
 
@@ -41,8 +61,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/dashboard/notifications', [DashboardController::class, 'notifications'])
         ->name('dashboard.notifications');
 
-    Route::get('/dashboard/export-pdf', [DashboardController::class, 'exportPdf'])
-        ->name('dashboard.export-pdf');
+    Route::middleware(['role:super_admin,admin,it_support'])->group(function () {
+        Route::get('/dashboard/export-pdf', [DashboardController::class, 'exportPdf'])
+            ->name('dashboard.export-pdf');
+    });
 
     /*
     |--------------------------------------------------------------------------
@@ -136,7 +158,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('/borrowings/{borrowing}', [BorrowingController::class, 'update'])
             ->name('borrowings.update');
 
-        Route::patch('/borrowings/{borrowing}', [BorrowingController::class, 'update']);
+        Route::patch('/borrowings/{borrowing}', [BorrowingController::class, 'update'])
+            ->name('borrowings.patch');
 
         Route::delete('/borrowings/{borrowing}', [BorrowingController::class, 'destroy'])
             ->name('borrowings.destroy');
@@ -163,11 +186,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware(['role:super_admin,admin,it_support,user'])->group(function () {
 
-        Route::get('/tickets/export/excel', [TicketController::class, 'exportExcel'])
-            ->name('tickets.export.excel');
+        Route::middleware(['role:super_admin,admin,it_support'])->group(function () {
 
-        Route::get('/tickets/export/pdf', [TicketController::class, 'exportPdf'])
-            ->name('tickets.export.pdf');
+            Route::get('/tickets/export/excel', [TicketController::class, 'exportExcel'])
+                ->name('tickets.export.excel');
+
+            Route::get('/tickets/export/pdf', [TicketController::class, 'exportPdf'])
+                ->name('tickets.export.pdf');
+
+        });
+
+        Route::get('/tickets/{ticket}/cancel', [TicketController::class, 'cancelForm'])
+            ->name('tickets.cancel-form');
+
+        Route::post('/tickets/{ticket}/cancel', [TicketController::class, 'cancel'])
+            ->name('tickets.cancel');
 
         Route::resource('tickets', TicketController::class);
 

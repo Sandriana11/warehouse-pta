@@ -4,31 +4,13 @@
 
 @section('content')
 
-<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-    <div>
-        <h2 class="fw-bold mb-1">{{ $ticket->ticket_number }}</h2>
-        <p class="text-muted mb-0">Ticket detail, issue analysis, asset information, and closure status</p>
-    </div>
-
-    <div class="d-flex gap-2">
-        @if(Auth::user()->role !== 'user' || $ticket->user_id === Auth::id())
-            <a href="{{ route('tickets.edit', $ticket->id) }}" class="btn btn-warning text-white shadow-sm">
-                <i class="bi bi-pencil"></i> Edit
-            </a>
-        @endif
-
-        <a href="{{ route('tickets.index') }}" class="btn btn-light shadow-sm">
-            <i class="bi bi-arrow-left"></i> Back
-        </a>
-    </div>
-</div>
-
 @php
     $priorityClass = match($ticket->priority) {
         'low' => 'bg-success-subtle text-success',
         'medium' => 'bg-warning-subtle text-warning',
         'high' => 'bg-danger-subtle text-danger',
         'critical' => 'bg-dark text-white',
+        'vip' => 'bg-primary-subtle text-primary',
         default => 'bg-secondary-subtle text-secondary',
     };
 
@@ -56,6 +38,31 @@
     $currentIndex = array_search($ticket->status, $statusOrder);
 @endphp
 
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">{{ $ticket->ticket_number }}</h2>
+        <p class="text-muted mb-0">Ticket detail, issue analysis, asset information, and closure status</p>
+    </div>
+
+    <div class="d-flex gap-2 flex-wrap">
+        @if(auth()->user()->role === 'user')
+            @if($ticket->user_id === auth()->id() && $ticket->canBeCancelledByUser())
+                <a href="{{ route('tickets.cancel-form', $ticket->id) }}" class="btn btn-danger shadow-sm">
+                    <i class="bi bi-x-circle"></i> Cancel Ticket
+                </a>
+            @endif
+        @else
+            <a href="{{ route('tickets.edit', $ticket->id) }}" class="btn btn-warning text-white shadow-sm">
+                <i class="bi bi-pencil"></i> Edit
+            </a>
+        @endif
+
+        <a href="{{ route('tickets.index') }}" class="btn btn-light shadow-sm">
+            <i class="bi bi-arrow-left"></i> Back
+        </a>
+    </div>
+</div>
+
 <div class="row g-4">
     <div class="col-xl-8">
 
@@ -65,18 +72,16 @@
                     <h4 class="fw-bold mb-2">{{ $ticket->title }}</h4>
 
                     <div class="d-flex gap-2 flex-wrap">
-                        @if($ticket->category)
-                            <span class="badge bg-light text-dark border px-3 py-2">
-                                Category: {{ ucwords(str_replace('_', ' ', $ticket->category)) }}
-                            </span>
-                        @endif
+                        <span class="badge bg-light text-dark border px-3 py-2">
+                            Category: {{ $ticket->category_label }}
+                        </span>
 
                         <span class="badge {{ $priorityClass }} px-3 py-2">
-                            Priority: {{ ucfirst($ticket->priority) }}
+                            Priority: {{ $ticket->priority_label }}
                         </span>
 
                         <span class="badge {{ $statusClass }} px-3 py-2">
-                            Status: {{ ucwords(str_replace('_', ' ', $ticket->status)) }}
+                            Status: {{ $ticket->status_label }}
                         </span>
                     </div>
                 </div>
@@ -97,6 +102,33 @@
                 <p class="text-muted mb-0">No description provided.</p>
             @endif
         </div>
+
+        @if($ticket->status === 'cancelled')
+            <div class="dashboard-card mb-4 border border-danger-subtle">
+                <h5 class="fw-bold mb-4 text-danger">
+                    <i class="bi bi-x-circle"></i> Cancellation Information
+                </h5>
+
+                <div class="row">
+                    <div class="col-md-6 mb-4">
+                        <div class="text-muted small mb-1">Cancelled By</div>
+                        <h6 class="fw-bold mb-0">{{ $ticket->canceller->name ?? '-' }}</h6>
+                    </div>
+
+                    <div class="col-md-6 mb-4">
+                        <div class="text-muted small mb-1">Cancelled At</div>
+                        <h6 class="fw-bold mb-0">{{ optional($ticket->cancelled_at)->format('d M Y H:i') ?? '-' }}</h6>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="text-muted small mb-1">Cancellation Reason</div>
+                    <div class="fw-semibold" style="white-space: pre-line;">
+                        {{ $ticket->cancel_reason ?: '-' }}
+                    </div>
+                </div>
+            </div>
+        @endif
 
         <div class="dashboard-card mb-4">
             <h5 class="fw-bold mb-4">Analysis & Action</h5>
@@ -170,7 +202,7 @@
                 </a>
 
                 <div class="text-muted small mt-2">
-                    File uploaded by requester / IT support.
+                    File uploaded by requester or IT support.
                 </div>
             @else
                 <div class="text-muted">No attachment uploaded.</div>
@@ -192,6 +224,11 @@
             <div class="info-row">
                 <span>Requester Email</span>
                 <strong>{{ $ticket->user->email ?? '-' }}</strong>
+            </div>
+
+            <div class="info-row">
+                <span>Job Title</span>
+                <strong>{{ $ticket->user->jobTitle->name ?? '-' }}</strong>
             </div>
 
             <div class="info-row">
@@ -229,6 +266,18 @@
                 <strong>{{ $ticket->closer->name ?? '-' }}</strong>
             </div>
 
+            @if($ticket->status === 'cancelled')
+                <div class="info-row">
+                    <span>Cancelled</span>
+                    <strong>{{ optional($ticket->cancelled_at)->format('d M Y H:i') ?? '-' }}</strong>
+                </div>
+
+                <div class="info-row">
+                    <span>Cancelled By</span>
+                    <strong>{{ $ticket->canceller->name ?? '-' }}</strong>
+                </div>
+            @endif
+
             <div class="info-row">
                 <span>Resolution Time</span>
                 <strong>{{ $ticket->resolution_time }}</strong>
@@ -243,35 +292,59 @@
         <div class="dashboard-card">
             <h5 class="fw-bold mb-4">Progress Timeline</h5>
 
-            <div class="timeline">
-                @foreach($steps as $key => $label)
-                    @php
-                        $stepIndex = array_search($key, $statusOrder);
-                        $isCompleted = $currentIndex !== false && $stepIndex <= $currentIndex;
-                        $isCurrent = $ticket->status === $key;
-                    @endphp
-
-                    <div class="timeline-item {{ $isCompleted ? 'completed' : '' }} {{ $isCurrent ? 'current' : '' }}">
+            @if($ticket->status === 'cancelled')
+                <div class="timeline">
+                    <div class="timeline-item completed">
                         <div class="timeline-dot">
-                            @if($isCompleted)
-                                <i class="bi bi-check"></i>
-                            @endif
+                            <i class="bi bi-check"></i>
                         </div>
-
                         <div>
-                            <div class="fw-semibold">{{ $label }}</div>
-
-                            @if($isCurrent)
-                                <small class="text-muted">Current status</small>
-                            @else
-                                <small class="text-muted">
-                                    {{ $isCompleted ? 'Passed' : 'Waiting' }}
-                                </small>
-                            @endif
+                            <div class="fw-semibold">Open</div>
+                            <small class="text-muted">Ticket was submitted</small>
                         </div>
                     </div>
-                @endforeach
-            </div>
+
+                    <div class="timeline-item cancelled current">
+                        <div class="timeline-dot">
+                            <i class="bi bi-x"></i>
+                        </div>
+                        <div>
+                            <div class="fw-semibold">Cancelled</div>
+                            <small class="text-muted">Cancelled by requester</small>
+                        </div>
+                    </div>
+                </div>
+            @else
+                <div class="timeline">
+                    @foreach($steps as $key => $label)
+                        @php
+                            $stepIndex = array_search($key, $statusOrder);
+                            $isCompleted = $currentIndex !== false && $stepIndex <= $currentIndex;
+                            $isCurrent = $ticket->status === $key;
+                        @endphp
+
+                        <div class="timeline-item {{ $isCompleted ? 'completed' : '' }} {{ $isCurrent ? 'current' : '' }}">
+                            <div class="timeline-dot">
+                                @if($isCompleted)
+                                    <i class="bi bi-check"></i>
+                                @endif
+                            </div>
+
+                            <div>
+                                <div class="fw-semibold">{{ $label }}</div>
+
+                                @if($isCurrent)
+                                    <small class="text-muted">Current status</small>
+                                @else
+                                    <small class="text-muted">
+                                        {{ $isCompleted ? 'Passed' : 'Waiting' }}
+                                    </small>
+                                @endif
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </div>
 
     </div>
@@ -355,8 +428,9 @@
         box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
     }
 
-    .timeline-item.completed::before {
-        background: #22c55e;
+    .timeline-item.cancelled .timeline-dot {
+        background: #dc2626;
+        box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.15);
     }
 </style>
 @endpush

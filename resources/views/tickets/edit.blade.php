@@ -4,6 +4,26 @@
 
 @section('content')
 
+@php
+    $priorityLabel = match($ticket->priority) {
+        'vip' => 'VIP',
+        'high' => 'High',
+        'medium' => 'Medium',
+        'low' => 'Low',
+        'critical' => 'Critical',
+        default => '-',
+    };
+
+    $priorityClass = match($ticket->priority) {
+        'vip' => 'bg-primary-subtle text-primary',
+        'high' => 'bg-danger-subtle text-danger',
+        'medium' => 'bg-warning-subtle text-warning',
+        'low' => 'bg-success-subtle text-success',
+        'critical' => 'bg-dark text-white',
+        default => 'bg-secondary-subtle text-secondary',
+    };
+@endphp
+
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h2 class="fw-bold mb-1">Edit Ticket</h2>
@@ -75,7 +95,8 @@
             <label class="form-label fw-semibold">Description</label>
             <textarea name="description"
                       class="form-control"
-                      rows="5">{{ old('description', $ticket->description) }}</textarea>
+                      rows="5"
+                      required>{{ old('description', $ticket->description) }}</textarea>
         </div>
 
         @if(in_array(Auth::user()->role, ['super_admin', 'admin', 'it_support']))
@@ -91,7 +112,11 @@
                         <option value="medium" {{ old('priority', $ticket->priority) == 'medium' ? 'selected' : '' }}>Medium</option>
                         <option value="high" {{ old('priority', $ticket->priority) == 'high' ? 'selected' : '' }}>High</option>
                         <option value="critical" {{ old('priority', $ticket->priority) == 'critical' ? 'selected' : '' }}>Critical</option>
+                        <option value="vip" {{ old('priority', $ticket->priority) == 'vip' ? 'selected' : '' }}>VIP</option>
                     </select>
+                    <small class="text-muted">
+                        Priority awal dibuat otomatis berdasarkan jabatan requester. Admin / IT dapat override jika diperlukan.
+                    </small>
                 </div>
 
                 <div class="col-md-4 mb-4">
@@ -164,7 +189,19 @@
                 </div>
             </div>
         @else
-            <input type="hidden" name="priority" value="{{ $ticket->priority }}">
+            <div class="mb-4">
+                <label class="form-label fw-semibold">Priority</label>
+                <div class="form-control bg-light d-flex align-items-center justify-content-between">
+                    <span>{{ $priorityLabel }}</span>
+                    <span class="badge {{ $priorityClass }} px-3 py-2">
+                        {{ strtoupper($ticket->priority) }}
+                    </span>
+                </div>
+                <small class="text-muted">
+                    Priority otomatis berdasarkan jabatan dan tidak dapat diubah manual.
+                </small>
+            </div>
+
             <input type="hidden" name="status" value="{{ $ticket->status }}">
         @endif
 

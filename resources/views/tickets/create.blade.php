@@ -4,6 +4,24 @@
 
 @section('content')
 
+@php
+    $autoPriority = $autoPriority ?? auth()->user()->ticketPriorityByJobTitle();
+
+    $priorityLabel = match($autoPriority) {
+        'vip' => 'VIP - Director',
+        'high' => 'High - Manager / SPV / Deputy',
+        'medium' => 'Medium - Staff / Default',
+        default => ucfirst($autoPriority),
+    };
+
+    $priorityClass = match($autoPriority) {
+        'vip' => 'bg-primary-subtle text-primary',
+        'high' => 'bg-danger-subtle text-danger',
+        'medium' => 'bg-warning-subtle text-warning',
+        default => 'bg-secondary-subtle text-secondary',
+    };
+@endphp
+
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
         <h2 class="fw-bold mb-1">Create Ticket</h2>
@@ -27,7 +45,7 @@
 @endif
 
 @if(Auth::user()->role === 'user' && $assets->count() === 0)
-    <div class="alert alert-warning">
+    <div class="alert alert-warning border-0 shadow-sm">
         <strong>Asset belum tersedia.</strong>
         Saat ini belum ada asset yang di-assign ke akun Anda.
         Anda tetap bisa membuat ticket untuk general IT issue.
@@ -55,12 +73,17 @@
 
             <div class="col-md-6 mb-4">
                 <label class="form-label fw-semibold">Priority</label>
-                <select name="priority" class="form-select" required>
-                    <option value="low" {{ old('priority') == 'low' ? 'selected' : '' }}>Low</option>
-                    <option value="medium" {{ old('priority', 'medium') == 'medium' ? 'selected' : '' }}>Medium</option>
-                    <option value="high" {{ old('priority') == 'high' ? 'selected' : '' }}>High</option>
-                    <option value="critical" {{ old('priority') == 'critical' ? 'selected' : '' }}>Critical</option>
-                </select>
+
+                <div class="form-control bg-light d-flex align-items-center justify-content-between">
+                    <span>{{ $priorityLabel }}</span>
+                    <span class="badge {{ $priorityClass }} px-3 py-2">
+                        {{ strtoupper($autoPriority) }}
+                    </span>
+                </div>
+
+                <small class="text-muted">
+    Priority is automatically assigned based on the requester's job level and cannot be modified manually.
+</small>
             </div>
         </div>
 
@@ -81,11 +104,11 @@
 
             @if(Auth::user()->role === 'user')
                 <small class="text-muted">
-                    Asset yang muncul hanya asset yang terdaftar atas nama Anda.
+                    Only assets assigned to your account are available for ticket creation.
                 </small>
             @else
                 <small class="text-muted">
-                    Admin / IT dapat membuat ticket untuk seluruh asset.
+                     IT Administrators can create tickets for all registered assets.
                 </small>
             @endif
         </div>
@@ -96,21 +119,21 @@
                    name="title"
                    class="form-control"
                    value="{{ old('title') }}"
-                   placeholder="Example: Laptop tidak bisa connect WiFi"
+                   placeholder="Example: Unable to connect to Wi-Fi"
                    required>
         </div>
 
-       <div class="mb-4">
-    <label class="form-label fw-semibold">
-        Description <span class="text-danger">*</span>
-    </label>
+        <div class="mb-4">
+            <label class="form-label fw-semibold">
+                Description <span class="text-danger">*</span>
+            </label>
 
-    <textarea name="description"
-              class="form-control"
-              rows="5"
-              placeholder="Jelaskan kendala yang terjadi secara detail..."
-              required>{{ old('description') }}</textarea>
-</div>
+            <textarea name="description"
+                      class="form-control"
+                      rows="5"
+                      placeholder="Please describe the issue in detail..."
+                      required>{{ old('description') }}</textarea>
+        </div>
 
         @if(in_array(Auth::user()->role, ['super_admin', 'admin', 'it_support']))
             <div class="mb-4">
@@ -135,7 +158,7 @@
                    accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx">
 
             <small class="text-muted">
-                Optional. Upload screenshot, photo, or supporting document. Max 5MB.
+                Optional. Upload screenshots, photos, or supporting documents. Maximum file size: 5 MB.
             </small>
         </div>
 

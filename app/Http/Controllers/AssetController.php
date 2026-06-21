@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class AssetController extends Controller
@@ -63,24 +64,51 @@ class AssetController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'asset_code' => 'required|string|max:255|unique:assets,asset_code',
+            'asset_code' => 'nullable|string|max:255|unique:assets,asset_code',
             'asset_name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,id',
             'serial_number' => 'nullable|string|max:255|unique:assets,serial_number',
+            'quantity' => 'required|integer|min:1|max:100',
             'photo' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
         ]);
 
-        $data = $request->except('_token', 'photo');
+        $quantity = (int) $request->quantity;
+
+        if ($quantity > 1 && $request->filled('serial_number')) {
+            return back()
+                ->withErrors(['serial_number' => 'Serial number hanya boleh diisi jika quantity 1.'])
+                ->withInput();
+        }
+
+        $data = $request->except('_token', 'photo', 'quantity');
 
         if ($request->hasFile('photo')) {
             $data['photo'] = $request->file('photo')->store('assets', 'public');
         }
 
-        Asset::create($data);
+        DB::transaction(function () use ($data, $quantity) {
+            for ($i = 1; $i <= $quantity; $i++) {
+                $assetData = $data;
+
+                if ($quantity > 1 || empty($assetData['asset_code'])) {
+                    $assetData['asset_code'] = $this->generateAssetCode();
+                }
+
+                if ($quantity > 1) {
+                    $assetData['serial_number'] = null;
+                }
+
+                Asset::create($assetData);
+            }
+        });
+
+        $message = $quantity > 1
+            ? "{$quantity} assets created successfully."
+            : "Asset created successfully.";
 
         return redirect()
             ->route('assets.index')
-            ->with('success', 'Asset created successfully.');
+            ->with('success', $message);
     }
 
     public function show(Asset $asset)
@@ -296,5 +324,14 @@ class AssetController extends Controller
         }
 
         return optional($asset->created_at)->format('Y') ?? '-';
+    }
+
+    private function generateAssetCode()
+    {
+        do {
+            $code = 'AST-' . now()->format('Ymd') . '-' . str_pad(random_int(1, 9999), 4, '0', STR_PAD_LEFT);
+        } while (Asset::where('asset_code', $code)->exists());
+
+        return $code;
     }
 }

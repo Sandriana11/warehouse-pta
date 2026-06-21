@@ -31,30 +31,47 @@
         @csrf
 
         <div class="row">
-            <div class="col-md-6 mb-4">
+            <div class="col-md-4 mb-4">
                 <label class="form-label fw-semibold">Asset Code</label>
                 <input type="text" name="asset_code" class="form-control"
-                       value="{{ old('asset_code') }}" placeholder="Example: AST-0001" required>
+                       value="{{ old('asset_code') }}" placeholder="Auto if empty">
+                <small class="text-muted">Kosongkan jika ingin dibuat otomatis.</small>
             </div>
 
-            <div class="col-md-6 mb-4">
+            <div class="col-md-5 mb-4">
                 <label class="form-label fw-semibold">Asset Name</label>
                 <input type="text" name="asset_name" class="form-control"
                        value="{{ old('asset_name') }}" placeholder="Example: Dell Latitude 5440" required>
+            </div>
+
+            <div class="col-md-3 mb-4">
+                <label class="form-label fw-semibold">Quantity</label>
+                <input type="number" name="quantity" id="quantity" class="form-control"
+                       value="{{ old('quantity', 1) }}" min="1" max="100" required>
+                <small class="text-muted">Untuk barang sejenis lebih dari 1.</small>
             </div>
         </div>
 
         <div class="row">
             <div class="col-md-6 mb-4">
                 <label class="form-label fw-semibold">Serial Number</label>
-                <input type="text" name="serial_number" class="form-control"
+                <input type="text" name="serial_number" id="serial_number" class="form-control"
                        value="{{ old('serial_number') }}">
+                <small class="text-muted">Serial number hanya bisa diisi jika quantity 1.</small>
             </div>
 
             <div class="col-md-6 mb-4">
                 <label class="form-label fw-semibold">Model</label>
                 <input type="text" name="model" class="form-control"
                        value="{{ old('model') }}">
+            </div>
+        </div>
+
+        <div class="alert alert-info d-flex align-items-start gap-2" id="quantityInfo" style="display: none !important;">
+            <i class="bi bi-info-circle mt-1"></i>
+            <div>
+                Jika quantity lebih dari 1, sistem akan membuat beberapa asset dengan kode asset berbeda.
+                Serial number dapat diisi manual nanti di halaman edit masing-masing asset.
             </div>
         </div>
 
@@ -114,6 +131,7 @@
                 <select name="assigned_user_id" id="assigned_user_id" class="form-select">
                     <option value="">Select Department First</option>
                 </select>
+                <small class="text-muted">Untuk quantity lebih dari 1, user yang sama akan diterapkan ke semua asset.</small>
             </div>
 
             <div class="col-md-4 mb-4">
@@ -183,6 +201,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const departmentSelect = document.getElementById('department_id');
     const userSelect = document.getElementById('assigned_user_id');
 
+    const quantityInput = document.getElementById('quantity');
+    const serialNumberInput = document.getElementById('serial_number');
+    const quantityInfo = document.getElementById('quantityInfo');
+
     const oldDepartmentId = "{{ old('department_id') }}";
     const oldAssignedUserId = "{{ old('assigned_user_id') }}";
 
@@ -217,13 +239,33 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     }
 
+    function toggleSerialNumber() {
+        const quantity = parseInt(quantityInput.value || 1);
+
+        if (quantity > 1) {
+            serialNumberInput.value = '';
+            serialNumberInput.setAttribute('disabled', 'disabled');
+            serialNumberInput.placeholder = 'Disabled when quantity more than 1';
+            quantityInfo.style.setProperty('display', 'flex', 'important');
+        } else {
+            serialNumberInput.removeAttribute('disabled');
+            serialNumberInput.placeholder = '';
+            quantityInfo.style.setProperty('display', 'none', 'important');
+        }
+    }
+
     departmentSelect.addEventListener('change', function () {
         loadUsersByDepartment(this.value);
     });
 
+    quantityInput.addEventListener('input', toggleSerialNumber);
+    quantityInput.addEventListener('change', toggleSerialNumber);
+
     if (oldDepartmentId) {
         loadUsersByDepartment(oldDepartmentId, oldAssignedUserId);
     }
+
+    toggleSerialNumber();
 });
 </script>
 
