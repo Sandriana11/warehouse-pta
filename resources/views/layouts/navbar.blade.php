@@ -4,6 +4,9 @@
         <h5 class="mb-0 fw-bold">
             @yield('title', 'Dashboard')
         </h5>
+        <small class="text-muted">
+            Warehouse Management System
+        </small>
     </div>
 
     <div class="navbar-right d-flex align-items-center gap-3">
@@ -28,7 +31,7 @@
 
                 <div class="px-3 py-3 border-bottom">
                     <h6 class="fw-bold mb-0">Notifications</h6>
-                    <small class="text-muted">System activity summary</small>
+                    <small class="text-muted">Warehouse activity summary</small>
                 </div>
 
                 <div id="notificationList">
@@ -38,8 +41,8 @@
                 </div>
 
                 <div class="px-3 py-2 border-top bg-light text-end">
-                    <a href="{{ route('tickets.index') }}" class="small text-decoration-none">
-                        View all tickets
+                    <a href="{{ route('borrowings.index') }}" class="small text-decoration-none">
+                        View all borrowings
                     </a>
                 </div>
             </div>
@@ -61,7 +64,7 @@
                         <input type="text"
                                name="search"
                                class="form-control"
-                               placeholder="Search asset, ticket..."
+                               placeholder="Search item, borrowing..."
                                value="{{ request('search') }}">
 
                         <button class="btn btn-primary" type="submit">
@@ -139,46 +142,41 @@ document.addEventListener('DOMContentLoaded', function () {
             const list = document.getElementById('notificationList');
 
             const total = data.total ?? 0;
-
             badge.innerText = total;
 
-            if (total > 0) {
-                badge.style.display = 'inline-block';
-            } else {
-                badge.style.display = 'none';
-            }
+            badge.style.display = total > 0 ? 'inline-block' : 'none';
 
             let html = '';
 
-            if (data.latest_tickets && data.latest_tickets.length > 0) {
+            if (data.latest_borrowings && data.latest_borrowings.length > 0) {
                 html += `
                     <div class="px-3 py-2 bg-light border-bottom">
-                        <small class="fw-bold text-muted text-uppercase">New Tickets</small>
+                        <small class="fw-bold text-muted text-uppercase">New Borrowing Requests</small>
                     </div>
                 `;
 
-                data.latest_tickets.forEach(ticket => {
+                data.latest_borrowings.forEach(item => {
                     html += `
-                        <a href="${ticket.url}" class="dropdown-item px-3 py-3 border-bottom">
+                        <a href="${item.url}" class="dropdown-item px-3 py-3 border-bottom">
                             <div class="d-flex justify-content-between gap-2">
                                 <div class="fw-semibold text-truncate">
-                                    ${ticket.ticket_number}
+                                    ${item.borrowing_code}
                                 </div>
-                                <span class="badge ${ticket.priority_badge}">
-                                    ${ticket.priority_label}
+                                <span class="badge ${item.status_badge}">
+                                    ${item.status_label}
                                 </span>
                             </div>
 
                             <div class="small text-dark text-truncate mt-1">
-                                ${ticket.title}
+                                ${item.purpose}
                             </div>
 
                             <div class="small text-muted mt-1">
-                                Requester: ${ticket.requester}
+                                Requester: ${item.requester}
                             </div>
 
                             <div class="small text-muted">
-                                Created: ${ticket.created_at}
+                                Created: ${item.created_at}
                             </div>
                         </a>
                     `;
@@ -186,24 +184,19 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             html += `
-                <a href="${data.ticket_url}" class="dropdown-item px-3 py-3 border-bottom">
-                    <div class="fw-semibold">Ticket Summary</div>
-                    <small class="text-muted">${data.ticket_baru ?? 0} ticket(s) created today</small>
+                <a href="${data.borrowing_url ?? '{{ route('borrowings.index') }}'}" class="dropdown-item px-3 py-3 border-bottom">
+                    <div class="fw-semibold">Borrowing Summary</div>
+                    <small class="text-muted">${data.borrowing_pending ?? 0} pending request(s)</small>
                 </a>
 
-                <a href="${data.asset_url}" class="dropdown-item px-3 py-3 border-bottom">
-                    <div class="fw-semibold">Damaged Assets</div>
-                    <small class="text-muted">${data.asset_rusak ?? 0} asset(s) require attention</small>
+                <a href="${data.item_url ?? '{{ route('assets.index') }}'}" class="dropdown-item px-3 py-3 border-bottom">
+                    <div class="fw-semibold">Item Stock</div>
+                    <small class="text-muted">${data.low_stock ?? 0} item(s) require restock</small>
                 </a>
 
-                <a href="${data.maintenance_url}" class="dropdown-item px-3 py-3 border-bottom">
-                    <div class="fw-semibold">Maintenance Due</div>
-                    <small class="text-muted">${data.maintenance_due ?? 0} maintenance task(s) are due</small>
-                </a>
-
-                <a href="${data.warranty_url}" class="dropdown-item px-3 py-3">
-                    <div class="fw-semibold">Warranty Expiring</div>
-                    <small class="text-muted">${data.warranty_expiring ?? 0} warranty record(s) will expire soon</small>
+                <a href="${data.stock_opname_url ?? '{{ route('stock-opnames.index') }}'}" class="dropdown-item px-3 py-3">
+                    <div class="fw-semibold">Stock Opname</div>
+                    <small class="text-muted">${data.stock_opname_issue ?? 0} stock opname issue(s)</small>
                 </a>
             `;
 

@@ -2,8 +2,6 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
-
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -15,7 +13,8 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'nip',
+        'first_name',
+        'last_name',
         'name',
         'username',
         'email',
@@ -63,7 +62,10 @@ class User extends Authenticatable
 
     public function assignedAssets()
     {
-        return $this->hasMany(Asset::class, 'assigned_user_id');
+        return $this->hasMany(
+            Asset::class,
+            'assigned_user_id'
+        );
     }
 
     public function tickets()
@@ -87,10 +89,6 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
-    public function isItSupport()
-    {
-        return $this->role === 'it_support';
-    }
 
     public function isUser()
     {
@@ -105,7 +103,9 @@ class User extends Authenticatable
 
     public function ticketPriorityByJobTitle()
     {
-        $jobTitle = strtolower($this->jobTitle->name ?? '');
+        $jobTitle = strtolower(
+            $this->jobTitle->name ?? ''
+        );
 
         if (
             str_contains($jobTitle, 'director') ||

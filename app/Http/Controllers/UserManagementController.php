@@ -8,6 +8,7 @@ use App\Models\JobTitle;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class UserManagementController extends Controller
 {
@@ -24,15 +25,18 @@ class UserManagementController extends Controller
 
     public function create()
     {
-        $departments = Department::where('is_active', true)
+        $departments = Department::query()
+            ->where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        $divisions = Division::where('is_active', true)
+        $divisions = Division::query()
+            ->where('is_active', true)
             ->orderBy('name')
             ->get();
 
-        $jobTitles = JobTitle::where('is_active', true)
+        $jobTitles = JobTitle::query()
+            ->where('is_active', true)
             ->orderBy('name')
             ->get();
 
@@ -45,32 +49,30 @@ class UserManagementController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'nip' => 'nullable|string|max:255|unique:users,nip',
-            'name' => 'required|string|max:255',
-            'username' => 'nullable|string|max:255|unique:users,username',
-            'email' => 'required|email|max:255|unique:users,email',
-            'role' => 'required|in:super_admin,admin,it_support,user',
+        $validated = $request->validate(
+            $this->validationRules(),
+            $this->validationMessages()
+        );
 
-            'department_id' => 'nullable|exists:departments,id',
-            'division_id' => 'nullable|exists:divisions,id',
-            'job_title_id' => 'nullable|exists:job_titles,id',
-
-            'password' => 'required|min:8|confirmed',
-        ]);
+        $firstName = trim($validated['first_name']);
+        $lastName = trim($validated['last_name']);
 
         User::create([
-            'nip' => $request->nip,
-            'name' => $request->name,
-            'username' => $request->username,
-            'email' => $request->email,
-            'role' => $request->role,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
 
-            'department_id' => $request->department_id,
-            'division_id' => $request->division_id,
-            'job_title_id' => $request->job_title_id,
+            // Tetap disimpan untuk kompatibilitas dengan sistem lama
+            'name' => trim($firstName . ' ' . $lastName),
 
-            'password' => Hash::make($request->password),
+            'username' => strtolower(trim($validated['username'])),
+            'email' => strtolower(trim($validated['email'])),
+            'role' => $validated['role'],
+
+            'department_id' => $validated['department_id'] ?? null,
+            'division_id' => $validated['division_id'] ?? null,
+            'job_title_id' => $validated['job_title_id'] ?? null,
+
+            'password' => Hash::make($validated['password']),
         ]);
 
         return redirect()
@@ -80,15 +82,36 @@ class UserManagementController extends Controller
 
     public function edit(User $user)
     {
-        $departments = Department::where('is_active', true)
+        $departments = Department::query()
+            ->where(function ($query) use ($user) {
+                $query->where('is_active', true);
+
+                if ($user->department_id) {
+                    $query->orWhere('id', $user->department_id);
+                }
+            })
             ->orderBy('name')
             ->get();
 
-        $divisions = Division::where('is_active', true)
+        $divisions = Division::query()
+            ->where(function ($query) use ($user) {
+                $query->where('is_active', true);
+
+                if ($user->division_id) {
+                    $query->orWhere('id', $user->division_id);
+                }
+            })
             ->orderBy('name')
             ->get();
 
-        $jobTitles = JobTitle::where('is_active', true)
+        $jobTitles = JobTitle::query()
+            ->where(function ($query) use ($user) {
+                $query->where('is_active', true);
+
+                if ($user->job_title_id) {
+                    $query->orWhere('id', $user->job_title_id);
+                }
+            })
             ->orderBy('name')
             ->get();
 
@@ -102,34 +125,32 @@ class UserManagementController extends Controller
 
     public function update(Request $request, User $user)
     {
-        $request->validate([
-            'nip' => 'nullable|string|max:255|unique:users,nip,' . $user->id,
-            'name' => 'required|string|max:255',
-            'username' => 'nullable|string|max:255|unique:users,username,' . $user->id,
-            'email' => 'required|email|max:255|unique:users,email,' . $user->id,
-            'role' => 'required|in:super_admin,admin,it_support,user',
+        $validated = $request->validate(
+            $this->validationRules($user),
+            $this->validationMessages()
+        );
 
-            'department_id' => 'nullable|exists:departments,id',
-            'division_id' => 'nullable|exists:divisions,id',
-            'job_title_id' => 'nullable|exists:job_titles,id',
-
-            'password' => 'nullable|min:8|confirmed',
-        ]);
+        $firstName = trim($validated['first_name']);
+        $lastName = trim($validated['last_name']);
 
         $data = [
-            'nip' => $request->nip,
-            'name' => $request->name,
-            'username' => $request->username,
-            'email' => $request->email,
-            'role' => $request->role,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
 
-            'department_id' => $request->department_id,
-            'division_id' => $request->division_id,
-            'job_title_id' => $request->job_title_id,
+            // Tetap diperbarui sebagai nama lengkap
+            'name' => trim($firstName . ' ' . $lastName),
+
+            'username' => strtolower(trim($validated['username'])),
+            'email' => strtolower(trim($validated['email'])),
+            'role' => $validated['role'],
+
+            'department_id' => $validated['department_id'] ?? null,
+            'division_id' => $validated['division_id'] ?? null,
+            'job_title_id' => $validated['job_title_id'] ?? null,
         ];
 
-        if ($request->filled('password')) {
-            $data['password'] = Hash::make($request->password);
+        if (!empty($validated['password'])) {
+            $data['password'] = Hash::make($validated['password']);
         }
 
         $user->update($data);
@@ -144,7 +165,7 @@ class UserManagementController extends Controller
         if (auth()->id() === $user->id) {
             return redirect()
                 ->route('users.index')
-                ->with('success', 'You cannot delete your own account.');
+                ->with('error', 'You cannot delete your own account.');
         }
 
         $user->delete();
@@ -152,5 +173,114 @@ class UserManagementController extends Controller
         return redirect()
             ->route('users.index')
             ->with('success', 'User deleted successfully.');
+    }
+
+    private function validationRules(?User $user = null): array
+    {
+        return [
+            'first_name' => [
+                'required',
+                'string',
+                'max:100',
+            ],
+
+            'last_name' => [
+                'required',
+                'string',
+                'max:100',
+            ],
+
+            'username' => [
+                'required',
+                'string',
+                'max:100',
+                'alpha_dash',
+                Rule::unique('users', 'username')
+                    ->ignore($user?->id),
+            ],
+
+            'email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')
+                    ->ignore($user?->id),
+            ],
+
+    'role' => [
+    'required',
+    Rule::in([
+        'super_admin',
+        'admin',
+        'user',
+    ]),
+],
+
+            'department_id' => [
+                'nullable',
+                'integer',
+                'exists:departments,id',
+            ],
+
+            'division_id' => [
+                'nullable',
+                'integer',
+                'exists:divisions,id',
+            ],
+
+            'job_title_id' => [
+                'nullable',
+                'integer',
+                'exists:job_titles,id',
+            ],
+
+            'password' => [
+                $user ? 'nullable' : 'required',
+                'string',
+                'min:8',
+                'confirmed',
+            ],
+        ];
+    }
+
+    private function validationMessages(): array
+    {
+        return [
+            'first_name.required' =>
+                'First Name wajib diisi.',
+
+            'last_name.required' =>
+                'Last Name wajib diisi.',
+
+            'username.required' =>
+                'Username wajib diisi.',
+
+            'username.alpha_dash' =>
+                'Username hanya boleh berisi huruf, angka, tanda minus, dan underscore.',
+
+            'username.unique' =>
+                'Username sudah digunakan.',
+
+            'email.required' =>
+                'Email wajib diisi.',
+
+            'email.email' =>
+                'Format email tidak valid.',
+
+            'email.unique' =>
+                'Email sudah digunakan.',
+
+            'role.required' =>
+                'Role wajib dipilih.',
+
+            'password.required' =>
+                'Password wajib diisi.',
+
+            'password.min' =>
+                'Password minimal 8 karakter.',
+
+            'password.confirmed' =>
+                'Konfirmasi password tidak sesuai.',
+        ];
     }
 }

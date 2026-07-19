@@ -1,18 +1,18 @@
 @extends('layouts.app')
 
-@section('title', 'Assets')
+@section('title', 'Items')
 
 @section('content')
 
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
-        <h2 class="fw-bold mb-1">Asset Management</h2>
-        <p class="text-muted mb-0">Manage company assets & inventory</p>
+        <h2 class="fw-bold mb-1">Item Management</h2>
+        <p class="text-muted mb-0">Manage warehouse inventory, item stock, and item movement.</p>
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
         <a href="{{ route('assets.create') }}" class="btn btn-primary shadow-sm">
-            <i class="bi bi-plus-circle"></i> Add Asset
+            <i class="bi bi-plus-circle"></i> Add Item
         </a>
 
         @if(auth()->user()->role !== 'user')
@@ -38,7 +38,7 @@
     <form action="{{ route('assets.index') }}" method="GET">
         <div class="row g-3 align-items-end">
             <div class="col-lg-3 col-md-6">
-                <label class="form-label fw-semibold">Filter Category</label>
+                <label class="form-label fw-semibold">Category</label>
                 <select name="category_id" class="form-select" onchange="this.form.submit()">
                     <option value="">All Category</option>
                     @foreach ($categories as $category)
@@ -50,7 +50,7 @@
             </div>
 
             <div class="col-lg-3 col-md-6">
-                <label class="form-label fw-semibold">Filter Location</label>
+                <label class="form-label fw-semibold">Location</label>
                 <select name="location_id" class="form-select" onchange="this.form.submit()">
                     <option value="">All Location</option>
                     @foreach ($locations as $location)
@@ -62,14 +62,11 @@
             </div>
 
             <div class="col-lg-3 col-md-6">
-                <label class="form-label fw-semibold">Filter Year</label>
-                <select name="year" class="form-select" onchange="this.form.submit()">
-                    <option value="">All Year</option>
-                    @foreach ($years as $year)
-                        <option value="{{ $year }}" {{ request('year') == $year ? 'selected' : '' }}>
-                            {{ $year }}
-                        </option>
-                    @endforeach
+                <label class="form-label fw-semibold">Item Type</label>
+                <select name="item_type" class="form-select" onchange="this.form.submit()">
+                    <option value="">All Type</option>
+                    <option value="consumable" {{ request('item_type') == 'consumable' ? 'selected' : '' }}>Consumable</option>
+                    <option value="borrowable" {{ request('item_type') == 'borrowable' ? 'selected' : '' }}>Borrowable</option>
                 </select>
             </div>
 
@@ -79,7 +76,7 @@
                     <input type="text"
                            name="search"
                            class="form-control"
-                           placeholder="Search asset..."
+                           placeholder="Search item..."
                            value="{{ request('search') }}">
 
                     <button class="btn btn-dark" type="submit">
@@ -113,21 +110,54 @@
             <thead>
                 <tr>
                     <th>No</th>
-                    <th>Asset Code</th>
-                    <th>Asset Name</th>
+                    <th>Item Code</th>
+                    <th>Photo</th>
+                    <th>Item Name</th>
                     <th>Category</th>
-                    <th>Brand</th>
-                    <th>Department</th>
-                    <th>User / PIC</th>
+                    <th>Unit</th>
+                    <th>Current Stock</th>
+                    <th>Min Stock</th>
                     <th>Location</th>
+                    <th>Type</th>
+                    <th>Stock Status</th>
                     <th>Status</th>
-                    <th>Year</th>
                     <th class="text-center">Actions</th>
                 </tr>
             </thead>
 
             <tbody>
                 @forelse ($assets as $asset)
+                    @php
+                        $stock = (int) ($asset->current_stock ?? 0);
+                        $minimumStock = (int) ($asset->minimum_stock ?? 0);
+
+                        $isOutOfStock = $stock <= 0;
+                        $isLowStock = !$isOutOfStock && $minimumStock > 0 && $stock <= $minimumStock;
+
+                        $stockClass = $isOutOfStock
+                            ? 'bg-dark text-white'
+                            : ($isLowStock ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success');
+
+                        $stockLabel = $isOutOfStock
+                            ? 'Out of Stock'
+                            : ($isLowStock ? 'Low Stock' : 'Available');
+
+                        $statusClass = match($asset->status) {
+                            'active' => 'bg-success-subtle text-success',
+                            'idle' => 'bg-secondary-subtle text-secondary',
+                            'borrowed' => 'bg-info-subtle text-info',
+                            'under_maintenance' => 'bg-warning-subtle text-warning',
+                            'damaged' => 'bg-danger-subtle text-danger',
+                            'lost' => 'bg-dark text-white',
+                            'disposal' => 'bg-secondary text-white',
+                            default => 'bg-light text-dark',
+                        };
+
+                        $typeClass = $asset->item_type === 'borrowable'
+                            ? 'bg-primary-subtle text-primary'
+                            : 'bg-success-subtle text-success';
+                    @endphp
+
                     <tr>
                         <td>{{ $assets->firstItem() + $loop->index }}</td>
 
@@ -135,50 +165,59 @@
                             <strong>{{ $asset->asset_code }}</strong>
                         </td>
 
-                        <td>{{ $asset->asset_name }}</td>
+                        <td>
+                            @if($asset->photo)
+                                <img src="{{ asset('storage/' . $asset->photo) }}"
+                                     alt="Item Photo"
+                                     width="48"
+                                     height="48"
+                                     class="item-photo">
+                            @else
+                                <div class="item-photo-placeholder">
+                                    <i class="bi bi-box-seam"></i>
+                                </div>
+                            @endif
+                        </td>
+
+                        <td>
+                            <div class="fw-semibold">{{ $asset->asset_name }}</div>
+                            @if($asset->model)
+                                <small class="text-muted">{{ $asset->model }}</small>
+                            @endif
+                        </td>
 
                         <td>{{ $asset->category->name ?? '-' }}</td>
 
-                        <td>{{ $asset->brand->name ?? '-' }}</td>
-
-                        <td>{{ $asset->department->name ?? '-' }}</td>
+                        <td>
+                            {{ $asset->unit->code ?? '-' }}
+                        </td>
 
                         <td>
-                            @if($asset->assignedUser)
-                                <div class="fw-semibold">{{ $asset->assignedUser->name }}</div>
-                                <small class="text-muted">{{ $asset->assignedUser->email ?? '-' }}</small>
-                            @else
-                                <span class="text-muted">Not Assigned</span>
-                            @endif
+                            <strong>{{ $stock }}</strong>
+                        </td>
+
+                        <td>
+                            {{ $minimumStock }}
                         </td>
 
                         <td>{{ $asset->location->name ?? '-' }}</td>
 
                         <td>
-                            @php
-                                $statusClass = match($asset->status) {
-                                    'active' => 'bg-success-subtle text-success',
-                                    'idle' => 'bg-secondary-subtle text-secondary',
-                                    'borrowed' => 'bg-info-subtle text-info',
-                                    'under_maintenance' => 'bg-warning-subtle text-warning',
-                                    'damaged' => 'bg-danger-subtle text-danger',
-                                    'lost' => 'bg-dark text-white',
-                                    'disposal' => 'bg-secondary text-white',
-                                    default => 'bg-light text-dark',
-                                };
-                            @endphp
-
-                            <span class="badge {{ $statusClass }}">
-                                {{ ucwords(str_replace('_', ' ', $asset->status)) }}
+                            <span class="badge {{ $typeClass }}">
+                                {{ ucwords($asset->item_type ?? 'consumable') }}
                             </span>
                         </td>
 
                         <td>
-                            @if(!empty($asset->purchase_date))
-                                {{ \Carbon\Carbon::parse($asset->purchase_date)->format('Y') }}
-                            @else
-                                {{ optional($asset->created_at)->format('Y') ?? '-' }}
-                            @endif
+                            <span class="badge {{ $stockClass }}">
+                                {{ $stockLabel }}
+                            </span>
+                        </td>
+
+                        <td>
+                            <span class="badge {{ $statusClass }}">
+                                {{ ucwords(str_replace('_', ' ', $asset->status)) }}
+                            </span>
                         </td>
 
                         <td>
@@ -198,19 +237,19 @@
 
                                 <a href="{{ route('assets.edit', $asset->id) }}"
                                    class="btn btn-sm btn-light shadow-sm"
-                                   title="Edit Asset">
+                                   title="Edit Item">
                                     <i class="bi bi-pencil"></i>
                                 </a>
 
                                 <form action="{{ route('assets.destroy', $asset->id) }}"
                                       method="POST"
-                                      onsubmit="return confirm('Are you sure you want to delete this asset?')">
+                                      onsubmit="return confirm('Are you sure you want to delete this item?')">
                                     @csrf
                                     @method('DELETE')
 
                                     <button type="submit"
                                             class="btn btn-sm btn-danger shadow-sm"
-                                            title="Delete Asset">
+                                            title="Delete Item">
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </form>
@@ -219,8 +258,8 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="11" class="text-center py-5 text-muted">
-                            No assets found.
+                        <td colspan="13" class="text-center py-5 text-muted">
+                            No item data found.
                         </td>
                     </tr>
                 @endforelse
@@ -286,6 +325,23 @@
         border-radius: 10px;
     }
 
+    .item-photo,
+    .item-photo-placeholder {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        object-fit: cover;
+    }
+
+    .item-photo-placeholder {
+        background: #f1f5f9;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+    }
+
     .action-buttons {
         display: flex;
         align-items: center;
@@ -315,10 +371,6 @@
         justify-content: space-between;
         gap: 16px;
         flex-wrap: wrap;
-    }
-
-    .asset-pagination nav {
-        margin: 0;
     }
 
     .asset-pagination .pagination {
