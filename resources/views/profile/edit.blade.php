@@ -84,5 +84,7 @@
 
     </div>
 
+    <div id="change-password" class="card border-0 shadow-sm rounded-4 mt-4"><div class="card-header bg-white border-0 p-4 pb-0"><h5 class="fw-bold">Change Password</h5><p class="text-muted">Update the password for your own account.</p></div><div class="card-body p-4">@if(session('status')==='password-updated')<div class="alert alert-success">Password changed successfully.</div>@endif@include('profile.partials.update-password-form')</div></div>
+
 </div>
 @endsection

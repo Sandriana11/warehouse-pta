@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -43,6 +44,12 @@ class Asset extends Model
         'condition',
         'description',
         'photo',
+        'reference_file_path',
+        'reference_file_original_name',
+        'po_file_path',
+        'po_file_original_name',
+        'do_file_path',
+        'do_file_original_name',
     ];
 
     protected $casts = [
@@ -134,6 +141,12 @@ class Asset extends Model
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
+    }
+
+    public function locations(): BelongsToMany
+    {
+        return $this->belongsToMany(Location::class, 'asset_location')
+            ->withPivot('is_primary')->withTimestamps();
     }
 
     public function warehouse(): BelongsTo

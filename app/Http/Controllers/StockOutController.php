@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Asset;
+use App\Models\Department;
+use App\Models\StockMovement;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+class StockOutController extends Controller
+{
+    public function index(Request $request)
+    {
+        $stockOuts = StockMovement::with(['asset.unit', 'department', 'creator', 'documents'])
+            ->where('movement_type', 'stock_out')
+            ->when($request->search, fn ($q, $s) => $q->where(fn ($q) => $q->where('movement_number', 'like', "%{$s}%")
+                ->orWhere('reference_number', 'like', "%{$s}%")->orWhereHas('asset', fn ($a) => $a->where('asset_name', 'like', "%{$s}%")->orWhere('asset_code', 'like', "%{$s}%"))))
+            ->when($request->date_from, fn ($q, $date) => $q->whereDate('movement_date', '>=', $date))
+            ->when($request->date_to, fn ($q, $date) => $q->whereDate('movement_date', '<=', $date))
+            ->latest('movement_date')->latest('id')->paginate(15)->withQueryString();
+        return view('stock-outs.index', compact('stockOuts'));
+    }
+
+    public function create()
+    {
+        $assets = Asset::with('unit')->where('current_stock', '>', 0)->orderBy('asset_name')->get();
+        $departments = Department::orderBy('name')->get();
+        return view('stock-outs.create', compact('assets', 'departments'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'asset_id' => ['required', 'exists:assets,id'], 'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'department_id' => ['nullable', 'exists:departments,id'], 'reference_number' => ['nullable', 'string', 'max:255'],
+            'movement_date' => ['required', 'date'], 'purpose' => ['required', 'string', 'max:1000'], 'notes' => ['nullable', 'string', 'max:5000'],
+            'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+            'do_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+        ]);
+        $stored = [];
+        try {
+            $movement = DB::transaction(function () use ($request, $data, &$stored) {
+                $asset = Asset::lockForUpdate()->findOrFail($data['asset_id']);
+                $before = (int) $asset->current_stock;
+                if ((int) $data['quantity'] > $before) {
+                    throw ValidationException::withMessages(['quantity' => "Quantity exceeds available stock ({$before})."]);
+                }
+                $asset->current_stock = $after = $before - (int) $data['quantity'];
+                $asset->save();
+                $movement = StockMovement::create(array_merge($data, [
+                    'movement_number' => $this->number(), 'movement_type' => 'stock_out', 'stock_before' => $before, 'stock_after' => $after,
+                    'location_id' => $asset->location_id, 'warehouse_id' => $asset->warehouse_id, 'rack_id' => $asset->rack_id,
+                    'bin_id' => $asset->bin_id, 'supplier_id' => null, 'created_by' => auth()->id(),
+                ]));
+                foreach (['po', 'do'] as $type) if ($request->hasFile("{$type}_file")) {
+                    $file = $request->file("{$type}_file");
+                    $stored[] = $path = $file->store('stock-movement-documents', 'public');
+                    $movement->documents()->create(['document_type' => $type, 'file_path' => $path,
+                        'original_name' => $this->safeName($file->getClientOriginalName()), 'mime_type' => $file->getMimeType(), 'uploaded_by' => auth()->id()]);
+                }
+                return $movement;
+            }, 3);
+        } catch (\Throwable $e) { foreach ($stored as $path) Storage::disk('public')->delete($path); throw $e; }
+        return redirect()->route('stock-outs.show', $movement)->with('success', 'Stock Out saved successfully.');
+    }
+
+    public function show(StockMovement $stockOut)
+    {
+        abort_unless($stockOut->movement_type === 'stock_out', 404);
+        $stockOut->load(['asset.category', 'asset.unit', 'department', 'location', 'warehouse', 'rack', 'bin', 'creator', 'documents']);
+        return view('stock-outs.show', compact('stockOut'));
+    }
+
+    private function number(): string { do { $n = 'SO-'.now()->format('Ymd').'-'.str_pad((string) random_int(1, 9999), 4, '0', STR_PAD_LEFT); } while (StockMovement::where('movement_number', $n)->exists()); return $n; }
+    private function safeName(string $name): string { return mb_substr(preg_replace('/[^A-Za-z0-9._ -]/u', '_', basename($name)) ?: 'document', 0, 200); }
+}

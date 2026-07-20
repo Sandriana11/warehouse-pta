@@ -109,6 +109,7 @@
                         <i class="bi bi-person me-2"></i> Profile
                     </a>
                 </li>
+                <li><a class="dropdown-item py-2" href="{{ route('profile.edit') }}#change-password"><i class="bi bi-key me-2"></i> Change Password</a></li>
 
                 <li>
                     <a class="dropdown-item py-2" href="{{ route('dashboard') }}">

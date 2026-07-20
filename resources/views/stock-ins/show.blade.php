@@ -1,23 +1,6 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Stock In Detail</title>
-
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-        rel="stylesheet"
-    >
-</head>
-
-<body class="bg-light">
+@extends('layouts.app')
+@section('title', 'Stock In Detail')
+@section('content')
 
 <div class="container py-4">
 
@@ -230,13 +213,12 @@
                     </span>
                 </div>
 
+                <div class="col-12"><small class="text-secondary d-block mb-2">Documents</small>@forelse($stockIn->documents as $doc)<a target="_blank" href="{{ route('stock-movement-documents.show',$doc) }}" class="btn btn-outline-primary me-2">View {{ strtoupper($doc->document_type) }}</a>@empty<span>-</span>@endforelse</div>
+
             </div>
         </div>
     </div>
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-
-</body>
-</html>
+@endsection

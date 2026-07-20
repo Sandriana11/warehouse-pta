@@ -121,6 +121,7 @@
                     <th>Type</th>
                     <th>Stock Status</th>
                     <th>Status</th>
+                    <th>Documents</th>
                     <th class="text-center">Actions</th>
                 </tr>
             </thead>
@@ -200,7 +201,7 @@
                             {{ $minimumStock }}
                         </td>
 
-                        <td>{{ $asset->location->name ?? '-' }}</td>
+                        <td>{{ $asset->locations->pluck('name')->join(', ') ?: ($asset->location->name ?? '-') }}</td>
 
                         <td>
                             <span class="badge {{ $typeClass }}">
@@ -218,6 +219,29 @@
                             <span class="badge {{ $statusClass }}">
                                 {{ ucwords(str_replace('_', ' ', $asset->status)) }}
                             </span>
+                        </td>
+
+                        <td>
+                            <div class="d-flex flex-wrap gap-1 document-buttons">
+                                @if($asset->reference_file_path)
+                                    <a target="_blank" rel="noopener" href="{{ route('assets.reference', $asset) }}" class="btn btn-sm btn-outline-primary" title="{{ $asset->reference_file_original_name }}">
+                                        <i class="bi bi-paperclip me-1"></i>Reference
+                                    </a>
+                                @endif
+                                @if($asset->po_file_path)
+                                    <a target="_blank" rel="noopener" href="{{ route('assets.document', [$asset, 'po']) }}" class="btn btn-sm btn-outline-success" title="{{ $asset->po_file_original_name }}">
+                                        <i class="bi bi-file-earmark-text me-1"></i>PO
+                                    </a>
+                                @endif
+                                @if($asset->do_file_path)
+                                    <a target="_blank" rel="noopener" href="{{ route('assets.document', [$asset, 'do']) }}" class="btn btn-sm btn-outline-warning" title="{{ $asset->do_file_original_name }}">
+                                        <i class="bi bi-file-earmark-check me-1"></i>DO
+                                    </a>
+                                @endif
+                                @if(!$asset->reference_file_path && !$asset->po_file_path && !$asset->do_file_path)
+                                    <span class="text-muted">-</span>
+                                @endif
+                            </div>
                         </td>
 
                         <td>
@@ -360,6 +384,14 @@
 
     .action-buttons form {
         margin: 0;
+    }
+
+    .document-buttons {
+        min-width: 145px;
+    }
+
+    .document-buttons .btn {
+        white-space: nowrap;
     }
 
     .asset-pagination {

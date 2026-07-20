@@ -273,6 +273,7 @@
                     </div>
                 @enderror
             </div>
+            <div class="col-lg-6 col-md-6 mb-4"><label class="form-label fw-semibold">Assigned Locations</label><select name="assigned_locations[]" class="form-select" multiple size="4">@foreach($locations as $location)<option value="{{ $location->id }}" @selected(in_array($location->id, old('assigned_locations', [])))>{{ $location->name }}</option>@endforeach</select><small class="text-muted">Primary Location is included automatically.</small></div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">
@@ -367,6 +368,9 @@
                     Used as the low-stock threshold.
                 </small>
             </div>
+            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Reference File</label><input type="file" name="reference_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('reference_file') is-invalid @enderror">@error('reference_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF, JPG, JPEG, or PNG. Maximum 5 MB.</small></div>
+            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Purchase Order (PO)</label><input type="file" name="po_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('po_file') is-invalid @enderror">@error('po_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Optional. PDF/JPG/JPEG/PNG, maximum 5 MB.</small></div>
+            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Delivery Order (DO)</label><input type="file" name="do_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('do_file') is-invalid @enderror">@error('do_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Optional. PDF/JPG/JPEG/PNG, maximum 5 MB.</small></div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">

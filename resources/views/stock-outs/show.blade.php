@@ -1,0 +1,7 @@
+@extends('layouts.app')
+@section('title', 'Stock Out Detail')
+@section('content')
+<div class="d-flex justify-content-between mb-4"><div><h2 class="fw-bold">Stock Out Detail</h2><p class="text-muted">{{ $stockOut->movement_number }}</p></div><a href="{{ route('stock-outs.index') }}" class="btn btn-light">Back</a></div>
+@if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+<div class="dashboard-card"><div class="row g-4">@foreach(['Movement Date'=>$stockOut->movement_date?->format('d M Y'),'Item'=>($stockOut->asset?->asset_code.' · '.$stockOut->asset?->asset_name),'Department'=>$stockOut->department?->name,'Reference'=>$stockOut->reference_number,'Stock Before'=>number_format($stockOut->stock_before),'Quantity Out'=>'-'.number_format($stockOut->quantity),'Stock After'=>number_format($stockOut->stock_after),'Purpose'=>$stockOut->purpose,'Created By'=>$stockOut->creator?->name] as $label=>$value)<div class="col-md-4"><small class="text-muted d-block">{{ $label }}</small><span class="fw-semibold">{{ $value ?: '-' }}</span></div>@endforeach<div class="col-12"><small class="text-muted d-block mb-2">Documents</small>@forelse($stockOut->documents as $doc)<a target="_blank" href="{{ route('stock-movement-documents.show',$doc) }}" class="btn btn-outline-primary me-2">View {{ strtoupper($doc->document_type) }}</a>@empty<span>-</span>@endforelse</div></div></div>
+@endsection

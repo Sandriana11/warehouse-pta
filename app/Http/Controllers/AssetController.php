@@ -37,6 +37,7 @@ class AssetController extends Controller
             'unit',
             'supplier',
             'location',
+            'locations',
             'warehouse',
             'rack',
             'bin',
@@ -163,7 +164,15 @@ class AssetController extends Controller
                     ->store('assets', 'public');
             }
 
+            if ($request->hasFile('reference_file')) {
+                $file = $request->file('reference_file');
+                $data['reference_file_path'] = $file->store('asset-references', 'public');
+                $data['reference_file_original_name'] = $this->safeOriginalName($file->getClientOriginalName());
+            }
+            $this->storeItemDocuments($request, $data, ['po', 'do']);
+
             $asset = Asset::create($data);
+            $this->syncLocations($asset, $validated);
 
             $initialStock = (int) $asset->current_stock;
 
@@ -215,6 +224,7 @@ class AssetController extends Controller
             'unit',
             'supplier',
             'location',
+            'locations',
             'warehouse',
             'rack',
             'bin',
@@ -253,6 +263,7 @@ class AssetController extends Controller
 
     public function edit(Asset $asset)
     {
+        $asset->load('locations');
         $categories = Category::query()
             ->when(
                 Schema::hasColumn('categories', 'is_active'),
@@ -389,7 +400,27 @@ class AssetController extends Controller
                     ->store('assets', 'public');
             }
 
+            if ($request->hasFile('reference_file')) {
+                $file = $request->file('reference_file');
+                $newPath = $file->store('asset-references', 'public');
+                $oldPath = $asset->reference_file_path;
+                $data['reference_file_path'] = $newPath;
+                $data['reference_file_original_name'] = $this->safeOriginalName($file->getClientOriginalName());
+                if ($oldPath) DB::afterCommit(fn () => Storage::disk('public')->delete($oldPath));
+            }
+            foreach (['po', 'do'] as $type) {
+                if ($request->hasFile("{$type}_file")) {
+                    $file = $request->file("{$type}_file");
+                    $newPath = $file->store('asset-documents', 'public');
+                    $oldPath = $asset->{"{$type}_file_path"};
+                    $data["{$type}_file_path"] = $newPath;
+                    $data["{$type}_file_original_name"] = $this->safeOriginalName($file->getClientOriginalName());
+                    if ($oldPath) DB::afterCommit(fn () => Storage::disk('public')->delete($oldPath));
+                }
+            }
+
             $asset->update($data);
+            $this->syncLocations($asset, $validated);
             $asset->refresh();
 
             $stockAfter = (int) $asset->current_stock;
@@ -485,12 +516,44 @@ class AssetController extends Controller
                 Storage::disk('public')->delete($asset->photo);
             }
 
+            if ($asset->reference_file_path) {
+                Storage::disk('public')->delete($asset->reference_file_path);
+            }
+            foreach (['po_file_path', 'do_file_path'] as $column) {
+                if ($asset->{$column}) Storage::disk('public')->delete($asset->{$column});
+            }
+
             $asset->delete();
         });
 
         return redirect()
             ->route('assets.index')
             ->with('success', 'Item deleted successfully.');
+    }
+
+    public function reference(Asset $asset)
+    {
+        abort_unless($asset->reference_file_path && Storage::disk('public')->exists($asset->reference_file_path), 404);
+        $mime = Storage::disk('public')->mimeType($asset->reference_file_path);
+        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
+        return Storage::disk('public')->response($asset->reference_file_path, $asset->reference_file_original_name, [
+            'Content-Type' => $mime, 'Content-Disposition' => 'inline; filename="'.addslashes($asset->reference_file_original_name).'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    public function document(Asset $asset, string $type)
+    {
+        abort_unless(in_array($type, ['po', 'do'], true), 404);
+        $path = $asset->{"{$type}_file_path"};
+        $name = $asset->{"{$type}_file_original_name"};
+        abort_unless($path && Storage::disk('public')->exists($path), 404);
+        $mime = Storage::disk('public')->mimeType($path);
+        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
+        return Storage::disk('public')->response($path, $name, [
+            'Content-Type' => $mime, 'Content-Disposition' => 'inline; filename="'.addslashes($name).'"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /*
@@ -728,6 +791,9 @@ class AssetController extends Controller
                 'exists:locations,id',
             ],
 
+            'assigned_locations' => ['nullable', 'array'],
+            'assigned_locations.*' => ['integer', 'distinct', 'exists:locations,id'],
+
             'warehouse_id' => [
                 'required',
                 'integer',
@@ -852,6 +918,12 @@ class AssetController extends Controller
                 'mimes:jpg,jpeg,png',
                 'max:2048',
             ],
+            'reference_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png',
+                'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+            'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png',
+                'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+            'do_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png',
+                'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
         ];
     }
 
@@ -1033,10 +1105,7 @@ class AssetController extends Controller
         }
 
         if ($request->filled('location_id')) {
-            $query->where(
-                'location_id',
-                $request->location_id
-            );
+            $query->whereHas('locations', fn ($locations) => $locations->where('locations.id', $request->location_id));
         }
 
         if ($request->filled('warehouse_id')) {
@@ -1219,6 +1288,28 @@ class AssetController extends Controller
                             )
                     );
             });
+        }
+    }
+
+
+    private function syncLocations(Asset $asset, array $validated): void
+    {
+        $ids = collect($validated['assigned_locations'] ?? [])->push($validated['location_id'])->unique();
+        $asset->locations()->sync($ids->mapWithKeys(fn ($id) => [$id => ['is_primary' => (int) $id === (int) $validated['location_id']]])->all());
+    }
+
+    private function safeOriginalName(string $name): string
+    {
+        return mb_substr(preg_replace('/[^A-Za-z0-9._ -]/u', '_', basename($name)) ?: 'reference', 0, 200);
+    }
+
+    private function storeItemDocuments(Request $request, array &$data, array $types): void
+    {
+        foreach ($types as $type) {
+            if (! $request->hasFile("{$type}_file")) continue;
+            $file = $request->file("{$type}_file");
+            $data["{$type}_file_path"] = $file->store('asset-documents', 'public');
+            $data["{$type}_file_original_name"] = $this->safeOriginalName($file->getClientOriginalName());
         }
     }
 

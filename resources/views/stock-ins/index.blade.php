@@ -139,6 +139,7 @@
                         <th class="text-end">Stock Before</th>
                         <th class="text-end">Stock After</th>
                         <th>Created By</th>
+                        <th>Documents</th>
                         <th class="text-center">Action</th>
                     </tr>
                     </thead>
@@ -200,6 +201,7 @@
                                 {{ $stockIn->creator?->name ?? '-' }}
                             </td>
 
+                            <td>@foreach($stockIn->documents as $doc)<a target="_blank" href="{{ route('stock-movement-documents.show',$doc) }}" class="btn btn-sm btn-outline-secondary me-1">{{ strtoupper($doc->document_type) }}</a>@endforeach</td>
                             <td class="text-center">
                                 <a
                                     href="{{ route('stock-ins.show', $stockIn) }}"

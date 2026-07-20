@@ -57,6 +57,7 @@
     <form
         action="{{ route('stock-ins.store') }}"
         method="POST"
+        enctype="multipart/form-data"
     >
         @csrf
 
@@ -245,6 +246,7 @@
                             </div>
                         @enderror
                     </div>
+                    <div class="col-md-6"><label class="form-label">Purchase Order (PO)</label><input type="file" name="po_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"><small class="text-muted">PDF/JPG/PNG, max 5 MB</small></div><div class="col-md-6"><label class="form-label">Delivery Order (DO)</label><input type="file" name="do_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"><small class="text-muted">PDF/JPG/PNG, max 5 MB</small></div>
 
                     <div class="col-md-6">
                         <label for="movement_date" class="form-label">

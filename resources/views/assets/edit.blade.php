@@ -287,6 +287,7 @@
                     </div>
                 @enderror
             </div>
+            <div class="col-lg-6 col-md-6 mb-4"><label class="form-label fw-semibold">Assigned Locations</label><select name="assigned_locations[]" class="form-select" multiple size="4">@php $assigned=old('assigned_locations',$asset->locations->pluck('id')->all()); @endphp @foreach($locations as $location)<option value="{{ $location->id }}" @selected(in_array($location->id,$assigned))>{{ $location->name }}</option>@endforeach</select><small class="text-muted">Primary Location is included automatically.</small></div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">
@@ -599,6 +600,8 @@
                     Allowed formats: JPG, JPEG, PNG. Maximum 2 MB.
                 </small>
             </div>
+            <div class="col-lg-8 mb-4"><label class="form-label fw-semibold">Reference File</label>@if($asset->reference_file_path)<div class="mb-2"><a target="_blank" href="{{ route('assets.reference',$asset) }}" class="btn btn-sm btn-outline-primary">View Current Reference</a> <small>{{ $asset->reference_file_original_name }}</small></div>@endif<input type="file" name="reference_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('reference_file') is-invalid @enderror"><small class="text-muted">Leave empty to retain current file. Maximum 5 MB.</small></div>
+            @foreach(['po' => 'Purchase Order (PO)', 'do' => 'Delivery Order (DO)'] as $type => $label)<div class="col-lg-6 mb-4"><label class="form-label fw-semibold">{{ $label }}</label>@if($asset->{"{$type}_file_path"})<div class="mb-2"><a target="_blank" href="{{ route('assets.document',[$asset,$type]) }}" class="btn btn-sm btn-outline-primary">View Current {{ strtoupper($type) }}</a> <small>{{ $asset->{"{$type}_file_original_name"} }}</small></div>@endif<input type="file" name="{{ $type }}_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error($type.'_file') is-invalid @enderror">@error($type.'_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Optional. Leave empty to retain current file. Maximum 5 MB.</small></div>@endforeach
 
         </div>
 

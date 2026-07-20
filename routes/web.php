@@ -19,6 +19,8 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RackController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StockInController;
+use App\Http\Controllers\StockOutController;
+use App\Http\Controllers\StockMovementDocumentController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\UserManagementController;
@@ -234,6 +236,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             [AssetController::class, 'label']
         )->name('assets.label');
 
+        Route::get('/assets/{asset}/reference', [AssetController::class, 'reference'])
+            ->name('assets.reference');
+        Route::get('/assets/{asset}/documents/{type}', [AssetController::class, 'document'])
+            ->whereIn('type', ['po', 'do'])->name('assets.document');
+
         Route::resource(
             'assets',
             AssetController::class
@@ -258,6 +265,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
                 'store',
                 'show',
             ]);
+
+        Route::resource('stock-outs', StockOutController::class)
+            ->parameters(['stock-outs' => 'stockOut'])
+            ->only(['index', 'create', 'store', 'show']);
+
+        Route::get('/stock-movement-documents/{document}', [StockMovementDocumentController::class, 'show'])
+            ->name('stock-movement-documents.show');
 
         /*
         |--------------------------------------------------------------------------

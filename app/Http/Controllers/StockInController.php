@@ -8,6 +8,7 @@ use App\Models\Vendor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class StockInController extends Controller
 {
@@ -29,6 +30,7 @@ class StockInController extends Controller
                 'rack',
                 'bin',
                 'creator',
+                'documents',
             ])
             ->where('movement_type', 'stock_in');
 
@@ -163,6 +165,8 @@ class StockInController extends Controller
                     'string',
                     'max:5000',
                 ],
+                'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+                'do_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
             ],
             [
                 'asset_id.required' =>
@@ -197,7 +201,9 @@ class StockInController extends Controller
             ]
         );
 
-        $stockMovement = DB::transaction(function () use ($validated) {
+        $storedFiles = [];
+        try {
+        $stockMovement = DB::transaction(function () use ($validated, $request, &$storedFiles) {
             $asset = Asset::query()
                 ->lockForUpdate()
                 ->findOrFail($validated['asset_id']);
@@ -222,7 +228,7 @@ class StockInController extends Controller
 
             $asset->save();
 
-            return StockMovement::create([
+            $movement = StockMovement::create([
                 'movement_number' => $this->generateMovementNumber(),
 
                 'asset_id' => $asset->id,
@@ -261,7 +267,24 @@ class StockInController extends Controller
 
                 'created_by' => auth()->id(),
             ]);
+
+            foreach (['po', 'do'] as $type) {
+                if ($request->hasFile("{$type}_file")) {
+                    $file = $request->file("{$type}_file");
+                    $storedFiles[] = $path = $file->store('stock-movement-documents', 'public');
+                    $movement->documents()->create([
+                        'document_type' => $type, 'file_path' => $path,
+                        'original_name' => mb_substr(preg_replace('/[^A-Za-z0-9._ -]/u', '_', basename($file->getClientOriginalName())) ?: 'document', 0, 200),
+                        'mime_type' => $file->getMimeType(), 'uploaded_by' => auth()->id(),
+                    ]);
+                }
+            }
+            return $movement;
         }, 3);
+        } catch (\Throwable $e) {
+            foreach ($storedFiles as $path) Storage::disk('public')->delete($path);
+            throw $e;
+        }
 
         return redirect()
             ->route('stock-ins.show', $stockMovement)
@@ -294,6 +317,7 @@ class StockInController extends Controller
             'rack',
             'bin',
             'creator',
+            'documents',
         ]);
 
         return view('stock-ins.show', compact('stockIn'));

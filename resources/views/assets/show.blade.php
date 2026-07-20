@@ -67,6 +67,9 @@
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
+        @if($asset->reference_file_path)<a target="_blank" href="{{ route('assets.reference',$asset) }}" class="btn btn-outline-primary"><i class="bi bi-paperclip"></i> View Reference</a>@endif
+        @if($asset->po_file_path)<a target="_blank" href="{{ route('assets.document',[$asset,'po']) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-text"></i> View PO</a>@endif
+        @if($asset->do_file_path)<a target="_blank" href="{{ route('assets.document',[$asset,'do']) }}" class="btn btn-outline-warning"><i class="bi bi-file-earmark-check"></i> View DO</a>@endif
 
         <a href="{{ route('assets.edit', $asset->id) }}"
            class="btn btn-warning text-white shadow-sm">
@@ -367,7 +370,7 @@
                         </div>
 
                         <div class="storage-value">
-                            {{ $asset->location->name ?? '-' }}
+                            {{ $asset->locations->pluck('name')->join(', ') ?: ($asset->location->name ?? '-') }}
                         </div>
                     </div>
 
