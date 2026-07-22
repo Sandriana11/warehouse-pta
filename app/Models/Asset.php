@@ -6,15 +6,28 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Builder;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
+use Illuminate\Support\Str;
 
 class Asset extends Model
 {
     use LogsActivity;
 
+    protected static function booted(): void
+    {
+        static::creating(function (Asset $asset) {
+            if (!$asset->public_token) {
+                do { $asset->public_token = (string) Str::uuid(); }
+                while (static::where('public_token', $asset->public_token)->exists());
+            }
+        });
+    }
+
     protected $fillable = [
         'asset_code',
+        'public_token',
         'asset_name',
         'serial_number',
         'model',
@@ -147,6 +160,21 @@ class Asset extends Model
     {
         return $this->belongsToMany(Location::class, 'asset_location')
             ->withPivot('is_primary')->withTimestamps();
+    }
+
+    public function scopeAccessibleBy(Builder $query, User $user): Builder
+    {
+        if ($user->hasGlobalLocationAccess()) return $query;
+
+        return $query->whereHas('locations', fn (Builder $locations) =>
+            $locations->whereIn('locations.id', $user->accessibleLocationIds())
+        );
+    }
+
+    public function isAccessibleBy(User $user): bool
+    {
+        return $user->hasGlobalLocationAccess() || $this->locations()
+            ->whereIn('locations.id', $user->accessibleLocationIds())->exists();
     }
 
     public function warehouse(): BelongsTo

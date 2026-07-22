@@ -113,7 +113,7 @@
 
     <div class="row g-4">
         <div class="col-md-6">
-            <a href="{{ route('inventory.login') }}" class="portal-card">
+            <a href="{{ route('login') }}" class="portal-card">
                 <div class="portal-icon inventory-icon">
                     <i class="bi bi-pc-display"></i>
                 </div>
@@ -131,7 +131,7 @@
         </div>
 
         <div class="col-md-6">
-            <a href="{{ route('warehouse') }}" class="portal-card">
+            <a href="{{ route('dashboard') }}" class="portal-card">
                 <div class="portal-icon warehouse-icon">
                     <i class="bi bi-box-seam"></i>
                 </div>

@@ -18,21 +18,29 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
-        $summary = Asset::query()->selectRaw('COUNT(*) total_items, COALESCE(SUM(current_stock),0) total_stock, COALESCE(SUM(CASE WHEN current_stock > 0 THEN 1 ELSE 0 END),0) available_items, COALESCE(SUM(CASE WHEN current_stock > 0 AND current_stock <= minimum_stock THEN 1 ELSE 0 END),0) low_stock, COALESCE(SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END),0) out_of_stock, COALESCE(SUM(current_stock * COALESCE(purchase_price,0)),0) inventory_value')->first();
-        $monthMovements = StockMovement::whereBetween('movement_date', [now()->startOfMonth(), now()->endOfMonth()])
+        $user = $request->user();
+        $assetQuery = fn () => Asset::query()->accessibleBy($user);
+        $movementQuery = fn () => StockMovement::query()->accessibleBy($user);
+        $summary = $assetQuery()->selectRaw('COUNT(*) total_items, COALESCE(SUM(current_stock),0) total_stock, COALESCE(SUM(CASE WHEN current_stock > 0 THEN 1 ELSE 0 END),0) available_items, COALESCE(SUM(CASE WHEN current_stock > 0 AND current_stock <= minimum_stock THEN 1 ELSE 0 END),0) low_stock, COALESCE(SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END),0) out_of_stock, COALESCE(SUM(current_stock * COALESCE(purchase_price,0)),0) inventory_value')->first();
+        $monthMovements = $movementQuery()->whereBetween('movement_date', [now()->startOfMonth(), now()->endOfMonth()])
             ->selectRaw("SUM(CASE WHEN movement_type = 'stock_in' THEN quantity ELSE 0 END) stock_in, SUM(CASE WHEN movement_type = 'stock_out' THEN quantity ELSE 0 END) stock_out")->first();
-        $pendingBorrowings = Schema::hasTable('borrowings') ? Borrowing::where('status', 'pending')->count() : 0;
-        $trendRows = StockMovement::whereDate('movement_date', '>=', now()->subMonths(5)->startOfMonth())
-            ->selectRaw("DATE_FORMAT(movement_date, '%Y-%m') period, SUM(CASE WHEN movement_type='stock_in' THEN quantity ELSE 0 END) stock_in, SUM(CASE WHEN movement_type='stock_out' THEN quantity ELSE 0 END) stock_out")
+        $pendingBorrowings = Schema::hasTable('borrowings') ? Borrowing::accessibleBy($user)->where('status', 'pending')->count() : 0;
+        $periodExpression = DB::connection()->getDriverName() === 'sqlite'
+            ? "strftime('%Y-%m', movement_date)"
+            : "DATE_FORMAT(movement_date, '%Y-%m')";
+        $trendRows = $movementQuery()->whereDate('movement_date', '>=', now()->subMonths(5)->startOfMonth())
+            ->selectRaw("{$periodExpression} period, SUM(CASE WHEN movement_type='stock_in' THEN quantity ELSE 0 END) stock_in, SUM(CASE WHEN movement_type='stock_out' THEN quantity ELSE 0 END) stock_out")
             ->groupBy('period')->orderBy('period')->get()->keyBy('period');
         $months = collect(range(5, 0))->map(fn ($i) => now()->subMonths($i));
         $trendChart = ['labels' => $months->map->format('M Y'), 'stockIn' => $months->map(fn ($m) => (int) optional($trendRows->get($m->format('Y-m')))->stock_in), 'stockOut' => $months->map(fn ($m) => (int) optional($trendRows->get($m->format('Y-m')))->stock_out)];
-        $categoryRows = Category::withCount('assets')->orderByDesc('assets_count')->limit(10)->get();
+        $categoryRows = Category::withCount(['assets' => fn ($q) => $q->accessibleBy($user)])->orderByDesc('assets_count')->limit(10)->get();
         $categoryChart = ['labels' => $categoryRows->pluck('name'), 'data' => $categoryRows->pluck('assets_count')];
-        $locationRows = DB::table('locations')->leftJoin('asset_location', 'locations.id', '=', 'asset_location.location_id')->select('locations.name', DB::raw('COUNT(asset_location.asset_id) total'))->groupBy('locations.id', 'locations.name')->orderByDesc('total')->limit(10)->get();
+        $locationRows = DB::table('locations')->leftJoin('asset_location', 'locations.id', '=', 'asset_location.location_id')
+            ->when(!$user->hasGlobalLocationAccess(), fn ($q) => $q->whereIn('locations.id', $user->accessibleLocationIds()))
+            ->select('locations.name', DB::raw('COUNT(asset_location.asset_id) total'))->groupBy('locations.id', 'locations.name')->orderByDesc('total')->limit(10)->get();
         $locationChart = ['labels' => $locationRows->pluck('name'), 'data' => $locationRows->pluck('total')];
-        $recentMovements = StockMovement::with(['asset:id,asset_code,asset_name,unit_id', 'asset.unit:id,name', 'creator:id,name'])->latest('movement_date')->latest('id')->limit(8)->get();
-        $attentionItems = Asset::with(['category:id,name', 'locations:id,name'])->where(fn ($q) => $q->where('current_stock', '<=', 0)->orWhereColumn('current_stock', '<=', 'minimum_stock'))->orderBy('current_stock')->limit(8)->get();
+        $recentMovements = $movementQuery()->with(['asset:id,asset_code,asset_name,unit_id', 'asset.unit:id,name', 'creator:id,name'])->latest('movement_date')->latest('id')->limit(8)->get();
+        $attentionItems = $assetQuery()->with(['category:id,name', 'locations:id,name'])->where(fn ($q) => $q->where('current_stock', '<=', 0)->orWhereColumn('current_stock', '<=', 'minimum_stock'))->orderBy('current_stock')->limit(8)->get();
 
         return view('dashboard.index', compact('summary', 'monthMovements', 'pendingBorrowings', 'trendChart', 'categoryChart', 'locationChart', 'recentMovements', 'attentionItems'));
 
@@ -99,8 +107,9 @@ class DashboardController extends Controller
 
     public function notifications()
     {
+        $user = request()->user();
         $latestBorrowings = Schema::hasTable('borrowings')
-            ? Borrowing::with(['user'])
+            ? Borrowing::accessibleBy($user)->with(['user'])
                 ->where('status', 'pending')
                 ->latest()
                 ->take(5)
@@ -120,11 +129,11 @@ class DashboardController extends Controller
             : collect();
 
         $pendingBorrowings = Schema::hasTable('borrowings')
-            ? Borrowing::where('status', 'pending')->count()
+            ? Borrowing::accessibleBy($user)->where('status', 'pending')->count()
             : 0;
 
         $lowStock = Schema::hasColumn('assets', 'minimum_stock')
-            ? Asset::whereColumn('current_stock', '<=', 'minimum_stock')->count()
+            ? Asset::accessibleBy($user)->whereColumn('current_stock', '<=', 'minimum_stock')->count()
             : 0;
 
         return response()->json([

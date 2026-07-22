@@ -175,6 +175,19 @@
                     @enderror
                 </div>
 
+                <div class="col-12">
+                    <label class="form-label fw-semibold">Locations <span class="text-danger" id="locationRequired">*</span></label>
+                    <select name="location_ids[]" id="location_ids" multiple searchable="Search locations..."
+                            class="form-select @error('location_ids') is-invalid @enderror @error('location_ids.*') is-invalid @enderror">
+                        @foreach($locations as $location)
+                            <option value="{{ $location->id }}" @selected(in_array($location->id, old('location_ids', [])))>{{ $location->name }}</option>
+                        @endforeach
+                    </select>
+                    <small class="text-muted">Hold Ctrl/Cmd to select more than one location. Required for User role.</small>
+                    @error('location_ids')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    @error('location_ids.*')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">
                         Department

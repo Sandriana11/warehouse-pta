@@ -14,7 +14,7 @@ class StockOutController extends Controller
 {
     public function index(Request $request)
     {
-        $stockOuts = StockMovement::with(['asset.unit', 'department', 'creator', 'documents'])
+        $stockOuts = StockMovement::accessibleBy($request->user())->with(['asset.unit', 'department', 'creator', 'documents'])
             ->where('movement_type', 'stock_out')
             ->when($request->search, fn ($q, $s) => $q->where(fn ($q) => $q->where('movement_number', 'like', "%{$s}%")
                 ->orWhere('reference_number', 'like', "%{$s}%")->orWhereHas('asset', fn ($a) => $a->where('asset_name', 'like', "%{$s}%")->orWhere('asset_code', 'like', "%{$s}%"))))
@@ -26,7 +26,7 @@ class StockOutController extends Controller
 
     public function create()
     {
-        $assets = Asset::with('unit')->where('current_stock', '>', 0)->orderBy('asset_name')->get();
+        $assets = Asset::accessibleBy(auth()->user())->with(['unit', 'locations'])->where('current_stock', '>', 0)->orderBy('asset_name')->get();
         $departments = Department::orderBy('name')->get();
         return view('stock-outs.create', compact('assets', 'departments'));
     }
@@ -34,7 +34,7 @@ class StockOutController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'asset_id' => ['required', 'exists:assets,id'], 'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'asset_id' => ['required', 'exists:assets,id'], 'location_id' => ['required', 'exists:locations,id'], 'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'department_id' => ['nullable', 'exists:departments,id'], 'reference_number' => ['nullable', 'string', 'max:255'],
             'movement_date' => ['required', 'date'], 'purpose' => ['required', 'string', 'max:1000'], 'notes' => ['nullable', 'string', 'max:5000'],
             'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
@@ -43,7 +43,9 @@ class StockOutController extends Controller
         $stored = [];
         try {
             $movement = DB::transaction(function () use ($request, $data, &$stored) {
-                $asset = Asset::lockForUpdate()->findOrFail($data['asset_id']);
+                $asset = Asset::accessibleBy($request->user())->lockForUpdate()->findOrFail($data['asset_id']);
+                abort_unless($asset->locations()->whereKey($data['location_id'])->exists(), 403, 'Item is not available at the selected location.');
+                abort_unless($request->user()->hasGlobalLocationAccess() || in_array((int) $data['location_id'], $request->user()->accessibleLocationIds(), true), 403);
                 $before = (int) $asset->current_stock;
                 if ((int) $data['quantity'] > $before) {
                     throw ValidationException::withMessages(['quantity' => "Quantity exceeds available stock ({$before})."]);
@@ -52,7 +54,7 @@ class StockOutController extends Controller
                 $asset->save();
                 $movement = StockMovement::create(array_merge($data, [
                     'movement_number' => $this->number(), 'movement_type' => 'stock_out', 'stock_before' => $before, 'stock_after' => $after,
-                    'location_id' => $asset->location_id, 'warehouse_id' => $asset->warehouse_id, 'rack_id' => $asset->rack_id,
+                    'location_id' => $data['location_id'], 'warehouse_id' => $asset->warehouse_id, 'rack_id' => $asset->rack_id,
                     'bin_id' => $asset->bin_id, 'supplier_id' => null, 'created_by' => auth()->id(),
                 ]));
                 foreach (['po', 'do'] as $type) if ($request->hasFile("{$type}_file")) {
@@ -70,6 +72,7 @@ class StockOutController extends Controller
     public function show(StockMovement $stockOut)
     {
         abort_unless($stockOut->movement_type === 'stock_out', 404);
+        abort_unless($stockOut->isAccessibleBy(request()->user()), 403);
         $stockOut->load(['asset.category', 'asset.unit', 'department', 'location', 'warehouse', 'rack', 'bin', 'creator', 'documents']);
         return view('stock-outs.show', compact('stockOut'));
     }

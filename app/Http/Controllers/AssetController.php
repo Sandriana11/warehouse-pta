@@ -31,7 +31,7 @@ class AssetController extends Controller
 
     public function index(Request $request)
     {
-        $query = Asset::query()->with([
+        $query = Asset::query()->accessibleBy($request->user())->with([
             'category',
             'brand',
             'unit',
@@ -59,6 +59,7 @@ class AssetController extends Controller
             ->get();
 
         $locations = Location::query()
+            ->when(!$request->user()->hasGlobalLocationAccess(), fn ($query) => $query->whereIn('id', $request->user()->accessibleLocationIds()))
             ->when(
                 Schema::hasColumn('locations', 'is_active'),
                 fn ($query) => $query->where('is_active', true)
@@ -67,6 +68,7 @@ class AssetController extends Controller
             ->get();
 
         $warehouses = Warehouse::query()
+            ->when(!$request->user()->hasGlobalLocationAccess(), fn ($query) => $query->whereIn('location_id', $request->user()->accessibleLocationIds()))
             ->where('is_active', true)
             ->orderBy('warehouse_name')
             ->get();
@@ -218,6 +220,7 @@ class AssetController extends Controller
 
     public function show(Asset $asset)
     {
+        abort_unless($asset->isAccessibleBy(request()->user()), 403);
         $relations = [
             'category',
             'brand',
@@ -533,6 +536,7 @@ class AssetController extends Controller
 
     public function reference(Asset $asset)
     {
+        abort_unless($asset->isAccessibleBy(request()->user()), 403);
         abort_unless($asset->reference_file_path && Storage::disk('public')->exists($asset->reference_file_path), 404);
         $mime = Storage::disk('public')->mimeType($asset->reference_file_path);
         abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
@@ -544,6 +548,7 @@ class AssetController extends Controller
 
     public function document(Asset $asset, string $type)
     {
+        abort_unless($asset->isAccessibleBy(request()->user()), 403);
         abort_unless(in_array($type, ['po', 'do'], true), 404);
         $path = $asset->{"{$type}_file_path"};
         $name = $asset->{"{$type}_file_original_name"};
@@ -564,18 +569,22 @@ class AssetController extends Controller
 
     public function label(Asset $asset)
     {
+        abort_unless($asset->isAccessibleBy(request()->user()), 403);
+        $size = request()->string('size')->lower()->value();
+        $size = in_array($size, ['small', 'medium', 'large'], true) ? $size : 'medium';
         $asset->load([
             'category',
             'brand',
             'unit',
             'supplier',
             'location',
+            'locations',
             'warehouse',
             'rack',
             'bin',
         ]);
 
-        return view('assets.label', compact('asset'));
+        return view('assets.label', compact('asset', 'size'));
     }
 
     /*
@@ -592,6 +601,7 @@ class AssetController extends Controller
             'unit',
             'supplier',
             'location',
+            'locations',
             'warehouse',
             'rack',
             'bin',
@@ -629,6 +639,7 @@ class AssetController extends Controller
             'unit',
             'supplier',
             'location',
+            'locations',
             'warehouse',
             'rack',
             'bin',
@@ -691,7 +702,7 @@ class AssetController extends Controller
                             ?? $asset->unit->name
                             ?? '-',
                         $asset->supplier->name ?? '-',
-                        $asset->location->name ?? '-',
+                        $asset->locations->pluck('name')->join(', ') ?: ($asset->location->name ?? '-'),
                         $asset->warehouse->warehouse_name ?? '-',
                         $asset->rack->rack_name ?? '-',
                         $asset->bin->bin_name ?? '-',
@@ -789,10 +800,11 @@ class AssetController extends Controller
                 'required',
                 'integer',
                 'exists:locations,id',
+                Rule::in($request->input('location_ids', [])),
             ],
 
-            'assigned_locations' => ['nullable', 'array'],
-            'assigned_locations.*' => ['integer', 'distinct', 'exists:locations,id'],
+            'location_ids' => ['required', 'array', 'min:1'],
+            'location_ids.*' => ['integer', 'distinct', 'exists:locations,id'],
 
             'warehouse_id' => [
                 'required',
@@ -1294,7 +1306,7 @@ class AssetController extends Controller
 
     private function syncLocations(Asset $asset, array $validated): void
     {
-        $ids = collect($validated['assigned_locations'] ?? [])->push($validated['location_id'])->unique();
+        $ids = collect($validated['location_ids'])->unique();
         $asset->locations()->sync($ids->mapWithKeys(fn ($id) => [$id => ['is_primary' => (int) $id === (int) $validated['location_id']]])->all());
     }
 
@@ -1321,8 +1333,12 @@ class AssetController extends Controller
 
     private function getAssetYears()
     {
+        $yearExpression = DB::connection()->getDriverName() === 'sqlite'
+            ? "strftime('%Y', created_at)"
+            : 'YEAR(created_at)';
+
         return Asset::query()
-            ->selectRaw('YEAR(created_at) as year')
+            ->selectRaw("{$yearExpression} as year")
             ->whereNotNull('created_at')
             ->distinct()
             ->orderByDesc('year')

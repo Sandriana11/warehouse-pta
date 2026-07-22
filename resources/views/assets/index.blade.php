@@ -11,9 +11,11 @@
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
-        <a href="{{ route('assets.create') }}" class="btn btn-primary shadow-sm">
-            <i class="bi bi-plus-circle"></i> Add Item
-        </a>
+        @if(auth()->user()->hasGlobalLocationAccess())
+            <a href="{{ route('assets.create') }}" class="btn btn-primary shadow-sm">
+                <i class="bi bi-plus-circle"></i> Add Item
+            </a>
+        @endif
 
         @if(auth()->user()->role !== 'user')
             <a href="{{ route('assets.download', request()->query()) }}" class="btn btn-info text-white shadow-sm">

@@ -6,11 +6,21 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()->useLogName('users')->logOnly([
+            'name','first_name','last_name','username','email','role','department_id','division_id','job_title_id',
+        ])->logOnlyDirty()->dontSubmitEmptyLogs();
+    }
 
     protected $fillable = [
         'first_name',
@@ -71,6 +81,21 @@ class User extends Authenticatable
     public function tickets()
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    public function locations(): BelongsToMany
+    {
+        return $this->belongsToMany(Location::class, 'location_user')->withTimestamps();
+    }
+
+    public function accessibleLocationIds(): array
+    {
+        return $this->isUser() ? $this->locations()->pluck('locations.id')->map(fn ($id) => (int) $id)->all() : [];
+    }
+
+    public function hasGlobalLocationAccess(): bool
+    {
+        return in_array($this->role, ['super_admin', 'admin'], true);
     }
 
     /*

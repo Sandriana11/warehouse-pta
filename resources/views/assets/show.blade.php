@@ -248,12 +248,12 @@
 
                     <div class="qr-box">
                         {!! QrCode::size(170)->generate(
-                            route('assets.show', $asset->id)
+                            route('assets.public-scan', $asset->public_token)
                         ) !!}
                     </div>
 
                     <small class="text-muted d-block mt-2">
-                        Scan to open this item detail.
+                        Scan to open the public asset identification page.
                     </small>
 
                     <a href="{{ route('assets.label', $asset->id) }}"

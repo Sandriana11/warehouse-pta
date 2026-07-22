@@ -16,6 +16,7 @@ use App\Http\Controllers\JobTitleController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicAssetScanController;
 use App\Http\Controllers\RackController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StockInController;
@@ -38,6 +39,9 @@ Route::get('/', function () {
         ? redirect()->route('dashboard')
         : redirect()->route('login');
 });
+
+Route::get('/asset-scan/{token}', [PublicAssetScanController::class, 'show'])
+    ->whereUuid('token')->name('assets.public-scan');
 
 /*
 |--------------------------------------------------------------------------
@@ -70,6 +74,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])
         ->name('profile.edit');
 
+    Route::get('/change-password', [ProfileController::class, 'edit'])
+        ->name('password.change');
+
     Route::patch('/profile', [ProfileController::class, 'update'])
         ->name('profile.update');
 
@@ -83,6 +90,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     */
 
     Route::middleware(['role:super_admin,admin,user'])->group(function () {
+
+        Route::resource('assets', AssetController::class)->only(['index', 'show'])->whereNumber('asset');
+        Route::resource('stock-ins', StockInController::class)->parameters(['stock-ins' => 'stockIn'])->only(['index', 'create', 'store', 'show']);
+        Route::resource('stock-outs', StockOutController::class)->parameters(['stock-outs' => 'stockOut'])->only(['index', 'create', 'store', 'show']);
+        Route::resource('stock-opnames', StockOpnameController::class)->only(['index', 'create', 'store', 'show']);
+        Route::get('/stock-movement-documents/{document}', [StockMovementDocumentController::class, 'show'])->name('stock-movement-documents.show');
 
         Route::get(
             '/borrowings',
@@ -241,10 +254,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/assets/{asset}/documents/{type}', [AssetController::class, 'document'])
             ->whereIn('type', ['po', 'do'])->name('assets.document');
 
-        Route::resource(
-            'assets',
-            AssetController::class
-        );
+        Route::resource('assets', AssetController::class)->except(['index', 'show']);
 
         /*
         |--------------------------------------------------------------------------
@@ -252,26 +262,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
         |--------------------------------------------------------------------------
         */
 
-        Route::resource(
-            'stock-ins',
-            StockInController::class
-        )
-            ->parameters([
-                'stock-ins' => 'stockIn',
-            ])
-            ->only([
-                'index',
-                'create',
-                'store',
-                'show',
-            ]);
-
-        Route::resource('stock-outs', StockOutController::class)
-            ->parameters(['stock-outs' => 'stockOut'])
-            ->only(['index', 'create', 'store', 'show']);
-
-        Route::get('/stock-movement-documents/{document}', [StockMovementDocumentController::class, 'show'])
-            ->name('stock-movement-documents.show');
 
         /*
         |--------------------------------------------------------------------------
@@ -279,16 +269,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         |--------------------------------------------------------------------------
         */
 
-        Route::resource(
-            'stock-opnames',
-            StockOpnameController::class
-        )->only([
-            'index',
-            'create',
-            'store',
-            'show',
-            'destroy',
-        ]);
+        Route::delete('/stock-opnames/{stockOpname}', [StockOpnameController::class, 'destroy'])->name('stock-opnames.destroy');
 
         /*
         |--------------------------------------------------------------------------
@@ -387,6 +368,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
             'destroy',
         ]);
 
+        Route::get('/asset-transfers-export/pdf', [AssetTransferController::class, 'exportPdf'])
+            ->name('asset-transfers.export-pdf');
+        Route::get('/asset-transfers-export/excel', [AssetTransferController::class, 'exportExcel'])
+            ->name('asset-transfers.export-excel');
+
         Route::resource(
             'maintenances',
             MaintenanceController::class
@@ -413,6 +399,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             '/audit-logs',
             [AuditLogController::class, 'index']
         )->name('audit-logs.index');
+        Route::get('/audit-logs/{activity}', [AuditLogController::class, 'show'])
+            ->whereNumber('activity')->name('audit-logs.show');
 
         Route::get(
             '/reports',

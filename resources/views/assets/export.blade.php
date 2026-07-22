@@ -128,7 +128,7 @@
                 <td>{{ $asset->category->name ?? '-' }}</td>
                 <td>{{ $asset->brand->name ?? '-' }}</td>
                 <td>{{ $asset->department->name ?? '-' }}</td>
-                <td>{{ $asset->location->name ?? '-' }}</td>
+                <td>{{ $asset->locations->pluck('name')->join(', ') ?: ($asset->location->name ?? '-') }}</td>
                 <td>{{ $asset->assignedUser->name ?? '-' }}</td>
                 <td>{{ ucwords(str_replace('_', ' ', $asset->status ?? '-')) }}</td>
                 <td class="text-center">

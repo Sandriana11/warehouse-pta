@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Location extends Model
 {
@@ -25,8 +26,15 @@ class Location extends Model
         return $this->hasMany(Warehouse::class);
     }
 
-    public function assets(): HasMany
+    public function assets(): BelongsToMany
     {
-        return $this->hasMany(Asset::class);
+        return $this->belongsToMany(Asset::class, 'asset_location')
+            ->withPivot('is_primary')
+            ->withTimestamps();
+    }
+
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'location_user')->withTimestamps();
     }
 }

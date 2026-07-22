@@ -6,6 +6,8 @@ use App\Models\Department;
 use App\Models\Division;
 use App\Models\JobTitle;
 use App\Models\User;
+use App\Models\Location;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -17,7 +19,7 @@ class UserManagementController extends Controller
         $users = User::with([
             'department',
             'division',
-            'jobTitle',
+            'jobTitle', 'locations',
         ])->latest()->get();
 
         return view('users.index', compact('users'));
@@ -39,11 +41,12 @@ class UserManagementController extends Controller
             ->where('is_active', true)
             ->orderBy('name')
             ->get();
+        $locations = Location::where('is_active', true)->orderBy('name')->get();
 
         return view('users.create', compact(
             'departments',
             'divisions',
-            'jobTitles'
+            'jobTitles', 'locations'
         ));
     }
 
@@ -57,7 +60,8 @@ class UserManagementController extends Controller
         $firstName = trim($validated['first_name']);
         $lastName = trim($validated['last_name']);
 
-        User::create([
+        DB::transaction(function () use ($validated, $firstName, $lastName) {
+        $user = User::create([
             'first_name' => $firstName,
             'last_name' => $lastName,
 
@@ -74,6 +78,8 @@ class UserManagementController extends Controller
 
             'password' => Hash::make($validated['password']),
         ]);
+        $user->locations()->sync($validated['location_ids'] ?? []);
+        });
 
         return redirect()
             ->route('users.index')
@@ -82,6 +88,7 @@ class UserManagementController extends Controller
 
     public function edit(User $user)
     {
+        $user->load('locations');
         $departments = Department::query()
             ->where(function ($query) use ($user) {
                 $query->where('is_active', true);
@@ -114,12 +121,14 @@ class UserManagementController extends Controller
             })
             ->orderBy('name')
             ->get();
+        $locations = Location::query()->where(fn ($q) => $q->where('is_active', true)
+            ->orWhereIn('id', $user->locations->pluck('id')))->orderBy('name')->get();
 
         return view('users.edit', compact(
             'user',
             'departments',
             'divisions',
-            'jobTitles'
+            'jobTitles', 'locations'
         ));
     }
 
@@ -153,7 +162,10 @@ class UserManagementController extends Controller
             $data['password'] = Hash::make($validated['password']);
         }
 
-        $user->update($data);
+        DB::transaction(function () use ($user, $data, $validated) {
+            $user->update($data);
+            $user->locations()->sync($validated['location_ids'] ?? []);
+        });
 
         return redirect()
             ->route('users.index')
@@ -207,7 +219,7 @@ class UserManagementController extends Controller
                     ->ignore($user?->id),
             ],
 
-    'role' => [
+            'role' => [
     'required',
     Rule::in([
         'super_admin',
@@ -215,6 +227,9 @@ class UserManagementController extends Controller
         'user',
     ]),
 ],
+
+            'location_ids' => [Rule::requiredIf(fn () => request('role') === 'user'), 'array', 'min:1'],
+            'location_ids.*' => ['integer', 'distinct', 'exists:locations,id'],
 
             'department_id' => [
                 'nullable',

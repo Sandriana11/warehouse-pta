@@ -99,6 +99,7 @@
                                     data-name="{{ $asset->asset_name }}"
                                     data-stock="{{ $asset->current_stock ?? 0 }}"
                                     data-unit="{{ $unitName }}"
+                                    data-locations='@json($asset->locations->map->only(["id", "name"]))'
                                     {{ old('asset_id') == $asset->id ? 'selected' : '' }}
                                 >
                                     {{ $asset->asset_code }}
@@ -121,6 +122,12 @@
                                 Belum ada item. Tambahkan item terlebih dahulu.
                             </div>
                         @endif
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="location_id" class="form-label">Location <span class="text-danger">*</span></label>
+                        <select name="location_id" id="location_id" class="form-select @error('location_id') is-invalid @enderror" required><option value="">Select item first</option></select>
+                        @error('location_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
 
                     <div class="col-md-4">
@@ -364,6 +371,8 @@
     document.addEventListener('DOMContentLoaded', function () {
         const assetSelect = document.getElementById('asset_id');
         const quantityInput = document.getElementById('quantity');
+        const locationSelect = document.getElementById('location_id');
+        const oldLocation = @json(old('location_id'));
 
         const informationBox =
             document.getElementById('item-information');
@@ -383,6 +392,10 @@
         function updateStockInformation() {
             const selectedOption =
                 assetSelect.options[assetSelect.selectedIndex];
+            let locations = [];
+            try { locations = JSON.parse(selectedOption?.dataset.locations || '[]'); } catch (error) {}
+            locationSelect.innerHTML = '<option value="">Select location</option>' + locations.map(location => `<option value="${location.id}">${location.name}</option>`).join('');
+            if (oldLocation) locationSelect.value = String(oldLocation);
 
             if (!selectedOption || !selectedOption.value) {
                 informationBox.classList.add('d-none');

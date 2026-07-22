@@ -1,66 +1,7 @@
 @extends('layouts.app')
-
-@section('title', 'Audit Logs')
-
+@section('title','Audit Logs')
 @section('content')
-
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-        <h2 class="fw-bold mb-1">Audit Logs</h2>
-        <p class="text-muted mb-0">Track user activities and system changes</p>
-    </div>
-</div>
-
-<div class="dashboard-card">
-    <div class="table-responsive">
-        <table class="table align-middle enterprise-table">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>User</th>
-                    <th>Activity</th>
-                    <th>Model</th>
-                    <th>Event</th>
-                    <th>Changes</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                @forelse($activities as $activity)
-                    <tr>
-                        <td>{{ $activity->created_at->format('d M Y H:i') }}</td>
-
-                        <td>{{ $activity->causer->name ?? 'System' }}</td>
-
-                        <td>
-                            <strong>{{ $activity->description }}</strong>
-                        </td>
-
-                        <td>
-                            {{ class_basename($activity->subject_type) }}
-                            #{{ $activity->subject_id }}
-                        </td>
-
-                        <td>
-                            <span class="badge bg-primary">
-                                {{ $activity->event ?? '-' }}
-                            </span>
-                        </td>
-
-                        <td>
-                            <pre class="mb-0 small bg-light p-2 rounded">{{ json_encode($activity->properties, JSON_PRETTY_PRINT) }}</pre>
-                        </td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
-                            No audit logs found.
-                        </td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-</div>
-
+<div class="mb-4"><h2 class="fw-bold mb-1">Audit Logs</h2><p class="text-muted mb-0">Track important user activities and system changes.</p></div>
+<div class="dashboard-card mb-4"><form class="row g-3 align-items-end"><div class="col-lg-3"><label class="form-label">Search</label><input class="form-control" name="search" value="{{ request('search') }}" placeholder="User, record, description..."></div><div class="col-md-2"><label class="form-label">Date From</label><input type="date" class="form-control" name="date_from" value="{{ request('date_from') }}"></div><div class="col-md-2"><label class="form-label">Date To</label><input type="date" class="form-control" name="date_to" value="{{ request('date_to') }}"></div><div class="col-md-2"><label class="form-label">User</label><select class="form-select" name="user_id"><option value="">All users</option>@foreach($users as $user)<option value="{{ $user->id }}" @selected(request('user_id')==$user->id)>{{ $user->name }}</option>@endforeach</select></div><div class="col-md-3"><label class="form-label">Module</label><select class="form-select" name="module"><option value="">All modules</option>@foreach($modules as $module)<option value="{{ $module }}" @selected(request('module')===$module)>{{ str(class_basename($module))->headline() }}</option>@endforeach</select></div><div class="col-md-2"><label class="form-label">Action</label><select class="form-select" name="event"><option value="">All actions</option>@foreach($events as $event)<option value="{{ $event }}" @selected(request('event')===$event)>{{ str($event)->headline() }}</option>@endforeach</select></div><div class="col-md-2"><label class="form-label">Rows</label><select class="form-select" name="per_page">@foreach([10,25,50,100] as $count)<option @selected((int)request('per_page',25)===$count)>{{ $count }}</option>@endforeach</select></div><div class="col-md-2"><label class="form-label">Sort</label><select class="form-select" name="sort"><option value="newest">Newest</option><option value="oldest" @selected(request('sort')==='oldest')>Oldest</option></select></div><div class="col-auto"><button class="btn btn-primary"><i class="bi bi-funnel me-1"></i>Apply Filter</button></div><div class="col-auto"><a href="{{ route('audit-logs.index') }}" class="btn btn-light">Reset Filter</a></div></form></div>
+<div class="dashboard-card p-0 overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Date & Time</th><th>User</th><th>Module</th><th>Action</th><th>Record</th><th>Summary</th><th>Detail</th></tr></thead><tbody>@forelse($activities as $activity)<tr><td class="text-nowrap">{{ optional($activity->created_at)->format('d M Y H:i') }}</td><td>{{ $activity->causer?->name ?? 'System' }}</td><td>{{ $presenter->module($activity) }}</td><td><span class="badge text-bg-{{ $presenter->badge($activity) }}">{{ str($presenter->event($activity))->headline() }}</span></td><td>{{ $presenter->record($activity) }}</td><td style="max-width:320px">{{ $presenter->summary($activity) }}</td><td><a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ route('audit-logs.show',$activity) }}">View Details</a></td></tr>@empty<tr><td colspan="7" class="text-center text-muted py-5"><i class="bi bi-clock-history fs-1 d-block mb-2"></i>{{ request()->query() ? 'No activities match the selected filters.' : 'No audit activities found.' }}</td></tr>@endforelse</tbody></table></div>@if($activities->hasPages())<div class="p-3 border-top">{{ $activities->links() }}</div>@endif</div>
 @endsection

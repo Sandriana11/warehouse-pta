@@ -21,6 +21,7 @@ class StockInController extends Controller
     public function index(Request $request)
     {
         $query = StockMovement::query()
+            ->accessibleBy($request->user())
             ->with([
                 'asset.category',
                 'asset.unit',
@@ -87,10 +88,11 @@ class StockInController extends Controller
     public function create()
     {
         $assets = Asset::query()
+            ->accessibleBy(auth()->user())
             ->with([
                 'category',
                 'unit',
-                'location',
+                'location', 'locations',
                 'warehouse',
                 'rack',
                 'bin',
@@ -129,6 +131,7 @@ class StockInController extends Controller
                     'integer',
                     'exists:assets,id',
                 ],
+                'location_id' => ['required', 'integer', 'exists:locations,id'],
 
                 'quantity' => [
                     'required',
@@ -205,8 +208,11 @@ class StockInController extends Controller
         try {
         $stockMovement = DB::transaction(function () use ($validated, $request, &$storedFiles) {
             $asset = Asset::query()
+                ->accessibleBy($request->user())
                 ->lockForUpdate()
                 ->findOrFail($validated['asset_id']);
+            abort_unless($asset->locations()->whereKey($validated['location_id'])->exists(), 403, 'Item is not available at the selected location.');
+            abort_unless($request->user()->hasGlobalLocationAccess() || in_array((int) $validated['location_id'], $request->user()->accessibleLocationIds(), true), 403);
 
             $quantity = (int) $validated['quantity'];
             $stockBefore = (int) ($asset->current_stock ?? 0);
@@ -241,7 +247,7 @@ class StockInController extends Controller
 
                 'stock_after' => $stockAfter,
 
-                'location_id' => $asset->location_id,
+                'location_id' => $validated['location_id'],
 
                 'warehouse_id' => $asset->warehouse_id,
 
@@ -306,6 +312,7 @@ class StockInController extends Controller
             $stockIn->movement_type === 'stock_in',
             404
         );
+        abort_unless($stockIn->isAccessibleBy(request()->user()), 403);
 
         $stockIn->load([
             'asset.category',

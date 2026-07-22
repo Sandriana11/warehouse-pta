@@ -287,7 +287,7 @@
                     </div>
                 @enderror
             </div>
-            <div class="col-lg-6 col-md-6 mb-4"><label class="form-label fw-semibold">Assigned Locations</label><select name="assigned_locations[]" class="form-select" multiple size="4">@php $assigned=old('assigned_locations',$asset->locations->pluck('id')->all()); @endphp @foreach($locations as $location)<option value="{{ $location->id }}" @selected(in_array($location->id,$assigned))>{{ $location->name }}</option>@endforeach</select><small class="text-muted">Primary Location is included automatically.</small></div>
+            <div class="col-lg-6 col-md-6 mb-4"><label class="form-label fw-semibold">Assigned Locations <span class="text-danger">*</span></label><select name="location_ids[]" class="form-select @error('location_ids') is-invalid @enderror" multiple size="4" required>@php $assigned=old('location_ids',$asset->locations->pluck('id')->all()); @endphp @foreach($locations as $location)<option value="{{ $location->id }}" @selected(in_array($location->id,$assigned))>{{ $location->name }}</option>@endforeach</select>@error('location_ids')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Select one or more locations. The Primary Location must also be selected here.</small></div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">

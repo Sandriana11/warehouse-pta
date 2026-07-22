@@ -1,12 +1,15 @@
 <div class="top-navbar">
 
-    <div>
-        <h5 class="mb-0 fw-bold">
-            @yield('title', 'Dashboard')
-        </h5>
-        <small class="text-muted">
-            Warehouse Management System
-        </small>
+    <div class="navbar-heading d-flex align-items-center gap-3 min-w-0">
+        <button type="button" id="sidebarToggle" class="sidebar-toggle-btn"
+                aria-label="Toggle sidebar" aria-controls="warehouseSidebar"
+                aria-expanded="true" title="Open/Close Sidebar">
+            <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+        <div class="navbar-title-wrap">
+            <h5 class="mb-0 fw-bold text-truncate">@yield('title', 'Dashboard')</h5>
+            <small class="text-muted navbar-subtitle">Warehouse Management System</small>
+        </div>
     </div>
 
     <div class="navbar-right d-flex align-items-center gap-3">
@@ -106,11 +109,9 @@
 
                 <li>
                     <a class="dropdown-item py-2" href="{{ route('profile.edit') }}">
-                        <i class="bi bi-person me-2"></i> Profile
+                        <i class="bi bi-person me-2"></i> My Profile
                     </a>
                 </li>
-                <li><a class="dropdown-item py-2" href="{{ route('profile.edit') }}#change-password"><i class="bi bi-key me-2"></i> Change Password</a></li>
-
                 <li>
                     <a class="dropdown-item py-2" href="{{ route('dashboard') }}">
                         <i class="bi bi-speedometer2 me-2"></i> Dashboard

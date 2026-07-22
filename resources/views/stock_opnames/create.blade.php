@@ -58,7 +58,7 @@
                 Asset
             </label>
 
-            <select name="asset_id"
+            <select name="asset_id" id="asset_id"
                     class="form-select"
                     required>
 
@@ -68,7 +68,7 @@
 
                 @foreach($assets as $asset)
 
-                    <option value="{{ $asset->id }}">
+                    <option value="{{ $asset->id }}" data-locations='@json($asset->locations->map->only(["id", "name"]))'>
 
                         {{ $asset->asset_code }}
                         -
@@ -76,7 +76,7 @@
 
                         | {{ $asset->category->name ?? '-' }}
 
-                        | {{ $asset->location->name ?? '-' }}
+                        | {{ $asset->locations->pluck('name')->join(', ') ?: '-' }}
 
                     </option>
 
@@ -85,6 +85,8 @@
             </select>
 
         </div>
+
+        <div class="mb-4"><label class="form-label fw-semibold">Location</label><select required name="location_id" id="location_id" class="form-select @error('location_id') is-invalid @enderror"><option value="">Select asset first</option></select>@error('location_id')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
 
         <div class="row">
 
@@ -183,3 +185,4 @@
 </div>
 
 @endsection
+@push('scripts')<script>document.addEventListener('DOMContentLoaded',()=>{const a=document.getElementById('asset_id'),l=document.getElementById('location_id'),old=@json(old('location_id'));function fill(){let x=[];try{x=JSON.parse(a.selectedOptions[0]?.dataset.locations||'[]')}catch(e){}l.innerHTML='<option value="">Select location</option>'+x.map(v=>`<option value="${v.id}">${v.name}</option>`).join('');if(old)l.value=String(old)}a.addEventListener('change',fill);fill()});</script>@endpush

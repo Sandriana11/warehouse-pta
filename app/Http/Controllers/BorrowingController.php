@@ -37,19 +37,19 @@ class BorrowingController extends Controller
 
     public function index()
     {
-        $query = Borrowing::with([
+        $query = Borrowing::accessibleBy(Auth::user())->with([
                 'user.department',
                 'user.jobTitle',
                 'asset.category',
                 'asset.brand',
-                'asset.location',
+                'asset.location', 'asset.locations',
                 'approver',
                 'returner',
             ])
             ->latest();
 
         if (!$this->isAdminRole()) {
-            $query->where('user_id', Auth::id());
+            $query->where(function ($q) { $q->where('user_id', Auth::id())->orWhereIn('location_id', Auth::user()->accessibleLocationIds()); });
         }
 
         $borrowings = $query->get();
@@ -63,7 +63,7 @@ class BorrowingController extends Controller
             ->pluck('asset_id')
             ->toArray();
 
-        $stockOpnames = StockOpname::with([
+        $stockOpnames = StockOpname::accessibleBy(Auth::user())->with([
                 'asset.category',
                 'asset.brand',
                 'asset.department',
@@ -91,14 +91,15 @@ class BorrowingController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'asset_id' => 'required|exists:assets,id',
+            'asset_id' => 'required|exists:assets,id', 'location_id' => 'required|exists:locations,id',
             'purpose' => 'required|string|max:1000',
             'borrow_date' => 'required|date',
             'return_date' => 'required|date|after_or_equal:borrow_date',
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        $asset = Asset::where('id', $request->asset_id)
+        $asset = Asset::accessibleBy($request->user())->where('id', $request->asset_id)
+            ->whereHas('locations', fn ($q) => $q->whereKey($request->location_id))
             ->whereHas('stockOpnames', function ($q) {
                 $q->where('physical_status', 'found')
                   ->where('condition_status', 'good');
@@ -126,6 +127,7 @@ class BorrowingController extends Controller
             'borrowing_code' => 'BRW-' . now()->format('YmdHis'),
             'user_id' => Auth::id(),
             'asset_id' => $asset->id,
+            'location_id' => $request->location_id,
             'purpose' => $request->purpose,
             'borrow_date' => $request->borrow_date,
             'return_date' => $request->return_date,
@@ -140,7 +142,7 @@ class BorrowingController extends Controller
 
     public function show(Borrowing $borrowing)
     {
-        if (!$this->isAdminRole() && $borrowing->user_id !== Auth::id()) {
+        if (!$borrowing->isAccessibleBy(Auth::user())) {
             abort(403, 'Unauthorized access.');
         }
 

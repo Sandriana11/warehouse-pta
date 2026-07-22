@@ -1,4 +1,4 @@
-<div class="sidebar">
+<aside class="sidebar" id="warehouseSidebar" aria-label="Main navigation">
 
     <div class="sidebar-title">
         Warehouse PTA
@@ -17,8 +17,6 @@
         </li>
 
         {{-- WAREHOUSE OPERATIONS --}}
-        @if(in_array(auth()->user()->role, ['super_admin', 'admin']))
-
             <li class="mt-4 px-3">
                 <small class="text-secondary fw-semibold">
                     WAREHOUSE OPERATIONS
@@ -55,8 +53,6 @@
                     Stock Opname
                 </a>
             </li>
-
-        @endif
 
         {{-- BORROWING --}}
         <li>
@@ -226,4 +222,4 @@
 
     </ul>
 
-</div>
+</aside>
