@@ -111,9 +111,12 @@
         </div>
 
         <div class="col-md-4 mb-3">
-            <label class="form-label fw-semibold">Location</label>
-            <input type="text" class="form-control" value="{{ $borrowing->asset->location->name ?? '-' }}" readonly>
+            <label class="form-label fw-semibold">Source Location</label>
+            <input type="text" class="form-control" value="{{ $borrowing->sourceLocation->name ?? $borrowing->location->name ?? '-' }}" readonly>
         </div>
+
+        <div class="col-md-4 mb-3"><label class="form-label fw-semibold">Borrower Location</label><input type="text" class="form-control" value="{{ $borrowing->borrowerLocation->name ?? '-' }}" readonly></div>
+        <div class="col-md-4 mb-3"><label class="form-label fw-semibold">Requested Quantity</label><input type="text" class="form-control" value="{{ $borrowing->quantity }}" readonly></div>
 
         <div class="col-md-4 mb-3">
             <label class="form-label fw-semibold">Condition</label>

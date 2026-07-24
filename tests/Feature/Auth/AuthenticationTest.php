@@ -12,9 +12,15 @@ class AuthenticationTest extends TestCase
 
     public function test_login_screen_can_be_rendered(): void
     {
-        $response = $this->get('/login');
-
-        $response->assertStatus(200);
+        $this->get('/login')
+            ->assertStatus(200)
+            ->assertSee('images/logo1_pakarti.png')
+            ->assertSee('Welcome to Warehouse Management System')
+            ->assertSee('PT. Pakarti Tirtoagung')
+            ->assertSee('Email Address')
+            ->assertSee('Remember Me')
+            ->assertSee('Forgot Password?')
+            ->assertSee('toggle-login-password');
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

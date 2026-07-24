@@ -287,7 +287,22 @@
                     </div>
                 @enderror
             </div>
-            <div class="col-lg-6 col-md-6 mb-4"><label class="form-label fw-semibold">Assigned Locations <span class="text-danger">*</span></label><select name="location_ids[]" class="form-select @error('location_ids') is-invalid @enderror" multiple size="4" required>@php $assigned=old('location_ids',$asset->locations->pluck('id')->all()); @endphp @foreach($locations as $location)<option value="{{ $location->id }}" @selected(in_array($location->id,$assigned))>{{ $location->name }}</option>@endforeach</select>@error('location_ids')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Select one or more locations. The Primary Location must also be selected here.</small></div>
+            <div class="col-lg-6 mb-4">
+                <label class="form-label fw-semibold">Location Allocation <span class="text-danger">*</span></label>
+                @php($assigned = old('location_ids', $asset->locations->pluck('id')->all()))
+                @foreach($locations as $location)
+                    @php($pivot = $asset->locations->firstWhere('id', $location->id)?->pivot)
+                    <div class="input-group mb-2">
+                        <div class="input-group-text">
+                            <input class="form-check-input mt-0" type="checkbox" name="location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, $assigned))>
+                        </div>
+                        <span class="input-group-text flex-grow-1 justify-content-start">{{ $location->name }}</span>
+                        <input type="number" min="0" step="1" name="allocation_quantities[{{ $location->id }}]" value="{{ old('allocation_quantities.'.$location->id, $pivot?->quantity ?? 0) }}" class="form-control" aria-label="Quantity at {{ $location->name }}">
+                    </div>
+                @endforeach
+                @error('location_ids')<div class="text-danger small">{{ $message }}</div>@enderror
+                <small class="text-muted">Total quantity is synchronized from these allocations. Locations with reserved or borrowed stock cannot be removed.</small>
+            </div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">
@@ -391,24 +406,35 @@
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">
-                    Current Stock
+                    Current Quantity
                 </label>
 
-                <input type="number"
-                       name="current_stock"
-                       class="form-control @error('current_stock') is-invalid @enderror"
-                       value="{{ old('current_stock', $asset->current_stock ?? 0) }}"
-                       min="0"
-                       max="1000000">
+                <div class="form-control bg-light mb-2" aria-label="Current quantity">
+                    {{ number_format((int) $asset->current_stock) }}
+                </div>
 
-                @error('current_stock')
+                <label for="quantity" class="form-label fw-semibold">
+                    New Quantity
+                </label>
+                <input type="number"
+                       id="quantity"
+                       name="quantity"
+                       class="form-control @error('quantity') is-invalid @enderror"
+                       value="{{ old('quantity', $asset->current_stock ?? 0) }}"
+                       min="0"
+                       max="1000000"
+                       step="1"
+                       required
+                       data-current-quantity="{{ (int) $asset->current_stock }}">
+
+                @error('quantity')
                     <div class="invalid-feedback">
                         {{ $message }}
                     </div>
                 @enderror
 
                 <small class="text-muted">
-                    Current quantity available in the warehouse.
+                    Perubahan quantity akan dicatat sebagai penyesuaian stok.
                 </small>
             </div>
 
@@ -568,7 +594,9 @@
                     @if($asset->photo)
                         <img src="{{ asset('storage/' . $asset->photo) }}"
                              alt="{{ $asset->asset_name }}"
-                             class="current-photo">
+                             class="current-photo" loading="lazy"
+                             onerror="this.hidden=true;this.nextElementSibling?.classList.remove('d-none')">
+                        <div class="photo-placeholder d-none"><i class="bi bi-image"></i><span>Image unavailable</span></div>
                     @else
                         <div class="photo-placeholder">
                             <i class="bi bi-image"></i>
@@ -587,7 +615,7 @@
                 <input type="file"
                        name="photo"
                        class="form-control @error('photo') is-invalid @enderror"
-                       accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
 
                 @error('photo')
                     <div class="invalid-feedback">
@@ -597,11 +625,11 @@
 
                 <small class="text-muted d-block mt-2">
                     Leave this field empty to keep the current photo.
-                    Allowed formats: JPG, JPEG, PNG. Maximum 2 MB.
+                    Allowed formats: JPG, JPEG, PNG, WEBP. Maximum 10 MB.
                 </small>
             </div>
-            <div class="col-lg-8 mb-4"><label class="form-label fw-semibold">Reference File</label>@if($asset->reference_file_path)<div class="mb-2"><a target="_blank" href="{{ route('assets.reference',$asset) }}" class="btn btn-sm btn-outline-primary">View Current Reference</a> <small>{{ $asset->reference_file_original_name }}</small></div>@endif<input type="file" name="reference_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('reference_file') is-invalid @enderror"><small class="text-muted">Leave empty to retain current file. Maximum 5 MB.</small></div>
-            @foreach(['po' => 'Purchase Order (PO)', 'do' => 'Delivery Order (DO)'] as $type => $label)<div class="col-lg-6 mb-4"><label class="form-label fw-semibold">{{ $label }}</label>@if($asset->{"{$type}_file_path"})<div class="mb-2"><a target="_blank" href="{{ route('assets.document',[$asset,$type]) }}" class="btn btn-sm btn-outline-primary">View Current {{ strtoupper($type) }}</a> <small>{{ $asset->{"{$type}_file_original_name"} }}</small></div>@endif<input type="file" name="{{ $type }}_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error($type.'_file') is-invalid @enderror">@error($type.'_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Optional. Leave empty to retain current file. Maximum 5 MB.</small></div>@endforeach
+            <div class="col-lg-8 mb-4"><label class="form-label fw-semibold">Reference File</label>@if($asset->reference_file_path)<div class="mb-2"><a target="_blank" rel="noopener noreferrer" href="{{ route('assets.reference',$asset) }}" class="btn btn-sm btn-outline-primary">View Current Reference</a> <small>{{ $asset->reference_file_original_name }}</small></div>@endif<input type="file" name="reference_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="form-control @error('reference_file') is-invalid @enderror">@error('reference_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Leave empty to retain the current file. PDF, JPG, JPEG, or PNG; maximum 15 MB.</small></div>
+            @foreach(['po' => 'Purchase Order (PO)', 'do' => 'Delivery Order (DO)'] as $type => $label)<div class="col-lg-6 mb-4"><label class="form-label fw-semibold">{{ $label }}</label>@if($asset->{"{$type}_file_path"})<div class="mb-2"><a target="_blank" href="{{ route('assets.document',[$asset,$type]) }}" class="btn btn-sm btn-outline-primary">View Current {{ strtoupper($type) }}</a> <small>{{ $asset->{"{$type}_file_original_name"} }}</small></div>@endif<input type="file" name="{{ $type }}_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control @error($type.'_file') is-invalid @enderror">@error($type.'_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Leave empty to retain current file. PDF max 20 MB; image max 10 MB.</small></div>@endforeach
 
         </div>
 
@@ -972,7 +1000,20 @@
             loadBins(this.value);
         });
 
-        itemForm.addEventListener('submit', function () {
+        itemForm.addEventListener('submit', function (event) {
+            const quantityInput = document.getElementById('quantity');
+            const currentQuantity = Number(quantityInput.dataset.currentQuantity);
+            const newQuantity = Number(quantityInput.value);
+
+            if (
+                Number.isInteger(newQuantity) &&
+                newQuantity < currentQuantity &&
+                !window.confirm(`Quantity akan dikurangi dari ${currentQuantity} menjadi ${newQuantity}. Apakah Anda yakin?`)
+            ) {
+                event.preventDefault();
+                return;
+            }
+
             submitButton.disabled = true;
             submitButton.innerHTML =
                 '<span class="spinner-border spinner-border-sm me-1"></span> Updating...';

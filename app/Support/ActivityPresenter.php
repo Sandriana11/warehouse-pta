@@ -11,7 +11,8 @@ class ActivityPresenter
     {
         return match (class_basename((string) $activity->subject_type)) {
             'Asset' => 'Items', 'StockMovement' => 'Stock Movement', 'Borrowing' => 'Borrowing',
-            'StockOpname' => 'Stock Opname', 'User' => 'User Management', 'Ticket' => 'Tickets',
+            'StockOpname' => 'Stock Opname', 'StockTransfer' => 'Stock Transfer',
+            'User' => 'User Management', 'Ticket' => 'Tickets',
             default => Str::headline(class_basename((string) $activity->subject_type) ?: ($activity->log_name ?: 'System')),
         };
     }
@@ -20,7 +21,7 @@ class ActivityPresenter
     {
         $subject = $activity->subject;
         if ($subject instanceof Asset) return trim("{$subject->asset_code} — {$subject->asset_name}");
-        foreach (['movement_number', 'borrowing_code', 'asset_code', 'name', 'title'] as $field) {
+        foreach (['transfer_number', 'movement_number', 'borrowing_code', 'asset_code', 'name', 'title'] as $field) {
             if ($subject && filled($subject->{$field} ?? null)) return (string) $subject->{$field};
         }
         return $subject ? class_basename($subject).' #'.$subject->getKey() : 'Deleted Record'.($activity->subject_id ? ' #'.$activity->subject_id : '');

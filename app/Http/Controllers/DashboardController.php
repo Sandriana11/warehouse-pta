@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use App\Models\StockMovement;
+use App\Models\StockTransfer;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
@@ -21,7 +22,12 @@ class DashboardController extends Controller
         $user = $request->user();
         $assetQuery = fn () => Asset::query()->accessibleBy($user);
         $movementQuery = fn () => StockMovement::query()->accessibleBy($user);
-        $summary = $assetQuery()->selectRaw('COUNT(*) total_items, COALESCE(SUM(current_stock),0) total_stock, COALESCE(SUM(CASE WHEN current_stock > 0 THEN 1 ELSE 0 END),0) available_items, COALESCE(SUM(CASE WHEN current_stock > 0 AND current_stock <= minimum_stock THEN 1 ELSE 0 END),0) low_stock, COALESCE(SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END),0) out_of_stock, COALESCE(SUM(current_stock * COALESCE(purchase_price,0)),0) inventory_value')->first();
+        $summary = $user->hasGlobalLocationAccess()
+            ? $assetQuery()->selectRaw('COUNT(*) total_items, COALESCE(SUM(current_stock),0) total_stock, COALESCE(SUM(CASE WHEN current_stock > 0 THEN 1 ELSE 0 END),0) available_items, COALESCE(SUM(CASE WHEN current_stock > 0 AND current_stock <= minimum_stock THEN 1 ELSE 0 END),0) low_stock, COALESCE(SUM(CASE WHEN current_stock <= 0 THEN 1 ELSE 0 END),0) out_of_stock, COALESCE(SUM(current_stock * COALESCE(purchase_price,0)),0) inventory_value')->first()
+            : DB::table('asset_location')->join('assets', 'assets.id', '=', 'asset_location.asset_id')
+                ->whereIn('asset_location.location_id', $user->accessibleLocationIds())
+                ->selectRaw('COUNT(DISTINCT assets.id) total_items, COALESCE(SUM(asset_location.quantity),0) total_stock, COUNT(DISTINCT CASE WHEN asset_location.quantity > 0 THEN assets.id END) available_items, COUNT(DISTINCT CASE WHEN asset_location.quantity > 0 AND asset_location.quantity <= COALESCE(asset_location.minimum_stock, assets.minimum_stock) THEN assets.id END) low_stock, COUNT(DISTINCT CASE WHEN asset_location.quantity <= 0 THEN assets.id END) out_of_stock, COALESCE(SUM(asset_location.quantity * COALESCE(assets.purchase_price,0)),0) inventory_value')
+                ->first();
         $monthMovements = $movementQuery()->whereBetween('movement_date', [now()->startOfMonth(), now()->endOfMonth()])
             ->selectRaw("SUM(CASE WHEN movement_type = 'stock_in' THEN quantity ELSE 0 END) stock_in, SUM(CASE WHEN movement_type = 'stock_out' THEN quantity ELSE 0 END) stock_out")->first();
         $pendingBorrowings = Schema::hasTable('borrowings') ? Borrowing::accessibleBy($user)->where('status', 'pending')->count() : 0;
@@ -40,9 +46,16 @@ class DashboardController extends Controller
             ->select('locations.name', DB::raw('COUNT(asset_location.asset_id) total'))->groupBy('locations.id', 'locations.name')->orderByDesc('total')->limit(10)->get();
         $locationChart = ['labels' => $locationRows->pluck('name'), 'data' => $locationRows->pluck('total')];
         $recentMovements = $movementQuery()->with(['asset:id,asset_code,asset_name,unit_id', 'asset.unit:id,name', 'creator:id,name'])->latest('movement_date')->latest('id')->limit(8)->get();
+        $transfersThisMonth = $user->hasGlobalLocationAccess()
+            ? StockTransfer::whereBetween('transfer_date', [now()->startOfMonth(), now()->endOfMonth()])->count()
+            : 0;
+        $recentTransfers = $user->hasGlobalLocationAccess()
+            ? StockTransfer::with(['asset:id,asset_code,asset_name', 'fromLocation:id,name', 'toLocation:id,name'])
+                ->latest('transfer_date')->limit(5)->get()
+            : collect();
         $attentionItems = $assetQuery()->with(['category:id,name', 'locations:id,name'])->where(fn ($q) => $q->where('current_stock', '<=', 0)->orWhereColumn('current_stock', '<=', 'minimum_stock'))->orderBy('current_stock')->limit(8)->get();
 
-        return view('dashboard.index', compact('summary', 'monthMovements', 'pendingBorrowings', 'trendChart', 'categoryChart', 'locationChart', 'recentMovements', 'attentionItems'));
+        return view('dashboard.index', compact('summary', 'monthMovements', 'pendingBorrowings', 'trendChart', 'categoryChart', 'locationChart', 'recentMovements', 'attentionItems', 'transfersThisMonth', 'recentTransfers'));
 
         /* legacy dashboard values retained below for export compatibility */
         $totalAssets = Asset::count();

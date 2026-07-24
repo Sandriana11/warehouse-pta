@@ -56,6 +56,8 @@
                         @endif
 
                         <th>Asset</th>
+                        <th>Source → Borrower Location</th>
+                        <th>Qty</th>
                         <th>Borrow Date</th>
                         <th>Return Date</th>
                         <th>Status</th>
@@ -73,6 +75,8 @@
                             @endif
 
                             <td>{{ $borrowing->asset->asset_name ?? '-' }}</td>
+                            <td>{{ $borrowing->sourceLocation->name ?? $borrowing->location->name ?? '-' }} → {{ $borrowing->borrowerLocation->name ?? '-' }}</td>
+                            <td>{{ $borrowing->quantity }}</td>
 
                             <td>
                                 {{ $borrowing->borrow_date ? \Carbon\Carbon::parse($borrowing->borrow_date)->format('d M Y') : '-' }}
@@ -143,6 +147,13 @@
                                             </form>
                                         @endif
 
+                                        @if($borrowing->status === 'approved')
+                                            <form action="{{ route('borrowings.handover', $borrowing) }}" method="POST" class="d-inline" onsubmit="return confirm('Confirm item handover?')">
+                                                @csrf
+                                                <button type="submit" class="btn btn-sm btn-primary">Handover</button>
+                                            </form>
+                                        @endif
+
                                         @if($borrowing->status === 'borrowed')
                                             <a href="{{ route('borrowings.return-form', $borrowing) }}"
                                                class="btn btn-sm btn-warning">
@@ -170,7 +181,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $isAdminRole ? '7' : '6' }}" class="text-center text-muted py-4">
+                            <td colspan="{{ $isAdminRole ? '9' : '8' }}" class="text-center text-muted py-4">
                                 No borrowing data found.
                             </td>
                         </tr>

@@ -187,6 +187,17 @@
                     @error('location_ids')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     @error('location_ids.*')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Primary Location <span class="text-danger">*</span></label>
+                    <select name="primary_location_id" class="form-select @error('primary_location_id') is-invalid @enderror">
+                        <option value="">Select Primary Location</option>
+                        @foreach($locations as $location)
+                            <option value="{{ $location->id }}" @selected((string) old('primary_location_id') === (string) $location->id)>{{ $location->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('primary_location_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <small class="text-muted">Primary location must be included in Assigned Locations.</small>
+                </div>
 
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">

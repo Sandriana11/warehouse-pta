@@ -1,169 +1,86 @@
 @extends('layouts.app')
 
-@section('title', 'New Borrowing')
+@section('title', 'Borrowing Catalogue')
 
 @section('content')
-
-@php
-    $assetsCount = $assets->count();
-@endphp
-
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h2 class="fw-bold mb-1">New Asset Borrowing</h2>
-        <p class="text-muted mb-0">Request peminjaman aset IT</p>
+        <h2 class="fw-bold mb-1">Borrowing Catalogue</h2>
+        <p class="text-muted mb-0">Browse borrowable stock without exposing internal purchasing data.</p>
     </div>
-
-    <a href="{{ route('borrowings.index') }}" class="btn btn-light shadow-sm">
-        <i class="bi bi-arrow-left"></i> Back
-    </a>
+    <a href="{{ route('borrowings.index') }}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Back</a>
 </div>
 
-@if ($errors->any())
-    <div class="alert alert-danger alert-dismissible fade show">
-        <strong>There are some errors:</strong>
-        <ul class="mb-0 mt-2">
-            @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    </div>
+@if($errors->any())
+    <div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
 @endif
 
-@if(session('error'))
-    <div class="alert alert-danger alert-dismissible fade show">
-        {{ session('error') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-2 align-items-end">
+            <div class="col-md-6"><label class="form-label">Search item</label><input name="search" value="{{ request('search') }}" class="form-control"></div>
+            <div class="col-md-4">
+                <label class="form-label">Location scope</label>
+                <select name="location_scope" class="form-select">
+                    <option value="mine" @selected($mode === 'mine')>My Locations</option>
+                    <option value="other" @selected($mode === 'other')>Other Locations</option>
+                    <option value="all" @selected($mode === 'all')>All Borrowable Locations</option>
+                </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-outline-primary w-100">Filter</button></div>
+        </form>
     </div>
-@endif
-
-<div class="dashboard-card">
-    <form action="{{ route('borrowings.store') }}" method="POST">
-        @csrf
-
-        <div class="row">
-            <div class="col-md-4 mb-4">
-                <label class="form-label fw-semibold">Nama Peminjam</label>
-                <input type="text" class="form-control" value="{{ Auth::user()->name }}" readonly>
-            </div>
-
-            <div class="col-md-4 mb-4">
-                <label class="form-label fw-semibold">Department</label>
-                <input type="text" class="form-control" value="{{ Auth::user()->department->name ?? '-' }}" readonly>
-            </div>
-
-            <div class="col-md-4 mb-4">
-                <label class="form-label fw-semibold">Jabatan</label>
-                <input type="text" class="form-control" value="{{ Auth::user()->jobTitle->name ?? '-' }}" readonly>
-            </div>
-        </div>
-
-        @if($assetsCount === 0)
-            <div class="alert alert-warning mb-4">
-                <div class="fw-semibold mb-1">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    Tidak ada asset tersedia untuk dipinjam.
-                </div>
-                <div class="small mb-0">
-                    Asset akan tampil jika status stock opname <strong>Found</strong>, kondisi <strong>Good</strong>,
-                    belum sedang dipinjam, tidak rusak, tidak hilang, tidak disposal, dan tidak dalam maintenance.
-                </div>
-            </div>
-        @endif
-
-        <div class="mb-4">
-            <label class="form-label fw-semibold">Pilih Asset</label>
-            <select name="asset_id" id="asset_id" class="form-select" {{ $assetsCount === 0 ? 'disabled' : 'required' }}>
-                <option value="">
-                    {{ $assetsCount === 0 ? 'No asset available' : 'Select Available Asset' }}
-                </option>
-
-                @foreach($assets as $asset)
-                    <option value="{{ $asset->id }}" data-locations='@json($asset->locations->map->only(["id", "name"]))' {{ old('asset_id') == $asset->id ? 'selected' : '' }}>
-                        {{ $asset->asset_name ?? '-' }}
-                        -
-                        {{ $asset->asset_code ?? '-' }}
-                        -
-                        {{ $asset->brand->name ?? '-' }}
-                        -
-                        {{ $asset->location->name ?? '-' }}
-                    </option>
-                @endforeach
-            </select>
-
-            @error('asset_id')
-                <small class="text-danger">{{ $message }}</small>
-            @enderror
-        </div>
-
-        <div class="mb-4"><label class="form-label fw-semibold">Location</label><select name="location_id" id="location_id" class="form-select @error('location_id') is-invalid @enderror" required><option value="">Select asset first</option></select>@error('location_id')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
-
-        <div class="mb-4">
-            <label class="form-label fw-semibold">Tujuan Pinjam</label>
-            <textarea name="purpose"
-                      class="form-control @error('purpose') is-invalid @enderror"
-                      rows="4"
-                      {{ $assetsCount === 0 ? 'disabled' : 'required' }}>{{ old('purpose') }}</textarea>
-
-            @error('purpose')
-                <div class="invalid-feedback">{{ $message }}</div>
-            @enderror
-        </div>
-
-        <div class="row">
-            <div class="col-md-6 mb-4">
-                <label class="form-label fw-semibold">Tanggal Pinjam</label>
-                <input type="date"
-                       name="borrow_date"
-                       class="form-control @error('borrow_date') is-invalid @enderror"
-                       value="{{ old('borrow_date', now()->format('Y-m-d')) }}"
-                       min="{{ now()->format('Y-m-d') }}"
-                       {{ $assetsCount === 0 ? 'disabled' : 'required' }}>
-
-                @error('borrow_date')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-md-6 mb-4">
-                <label class="form-label fw-semibold">Tanggal Kembali</label>
-                <input type="date"
-                       name="return_date"
-                       class="form-control @error('return_date') is-invalid @enderror"
-                       value="{{ old('return_date') }}"
-                       min="{{ old('borrow_date', now()->format('Y-m-d')) }}"
-                       {{ $assetsCount === 0 ? 'disabled' : 'required' }}>
-
-                @error('return_date')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-        </div>
-
-        <div class="mb-4">
-            <label class="form-label fw-semibold">Notes</label>
-            <textarea name="notes"
-                      class="form-control @error('notes') is-invalid @enderror"
-                      rows="3"
-                      {{ $assetsCount === 0 ? 'disabled' : '' }}>{{ old('notes') }}</textarea>
-
-            @error('notes')
-                <div class="invalid-feedback">{{ $message }}</div>
-            @enderror
-        </div>
-
-        <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-primary" {{ $assetsCount === 0 ? 'disabled' : '' }}>
-                <i class="bi bi-send"></i> Submit Request
-            </button>
-
-            <a href="{{ route('borrowings.index') }}" class="btn btn-outline-secondary">
-                Cancel
-            </a>
-        </div>
-    </form>
 </div>
 
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <form action="{{ route('borrowings.store') }}" method="POST">
+            @csrf
+            <div class="table-responsive mb-4">
+                <table class="table table-hover align-middle">
+                    <thead><tr><th></th><th>Item</th><th>Category</th><th>Source Location</th><th>Available</th></tr></thead>
+                    <tbody>
+                    @forelse($stocks as $stock)
+                        <tr>
+                            <td><input required type="radio" name="stock_selection" value="{{ $stock->asset_id }}:{{ $stock->location_id }}" data-asset="{{ $stock->asset_id }}" data-location="{{ $stock->location_id }}"></td>
+                            <td>{{ $stock->asset->asset_name }}<div class="small text-muted">{{ $stock->asset->asset_code }}</div></td>
+                            <td>{{ $stock->asset->category->name ?? '-' }}</td>
+                            <td>{{ $stock->location->name ?? '-' }}</td>
+                            <td>{{ $stock->available_quantity }} {{ $stock->asset->unit->code ?? '' }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="text-center text-muted py-4">No borrowable stock found.</td></tr>
+                    @endforelse
+                    </tbody>
+                </table>
+            </div>
+            {{ $stocks->links() }}
+
+            <input type="hidden" name="asset_id" id="asset_id" value="{{ old('asset_id') }}">
+            <input type="hidden" name="source_location_id" id="source_location_id" value="{{ old('source_location_id') }}">
+            <div class="row">
+                <div class="col-md-4 mb-3"><label class="form-label">Borrower Location</label><select required name="borrower_location_id" class="form-select">@foreach($borrowerLocations as $location)<option value="{{ $location->id }}" @selected((string) old('borrower_location_id', $primaryLocationId) === (string) $location->id)>{{ $location->name }}</option>@endforeach</select></div>
+                <div class="col-md-2 mb-3"><label class="form-label">Quantity</label><input required type="number" min="1" step="1" name="quantity" value="{{ old('quantity', 1) }}" class="form-control"></div>
+                <div class="col-md-3 mb-3"><label class="form-label">Borrow Date</label><input required type="date" name="borrow_date" value="{{ old('borrow_date', now()->toDateString()) }}" class="form-control"></div>
+                <div class="col-md-3 mb-3"><label class="form-label">Expected Return</label><input required type="date" name="expected_return_date" value="{{ old('expected_return_date') }}" class="form-control"></div>
+                <div class="col-12 mb-3"><label class="form-label">Purpose</label><textarea required name="purpose" class="form-control" rows="3">{{ old('purpose') }}</textarea></div>
+                <div class="col-12 mb-3"><label class="form-label">Notes</label><textarea name="notes" class="form-control" rows="2">{{ old('notes') }}</textarea></div>
+            </div>
+            <button class="btn btn-primary" @disabled($stocks->isEmpty())><i class="bi bi-send"></i> Request Borrowing</button>
+        </form>
+    </div>
+</div>
 @endsection
-@push('scripts')<script>document.addEventListener('DOMContentLoaded',()=>{const a=document.getElementById('asset_id'),l=document.getElementById('location_id'),old=@json(old('location_id'));function fill(){let x=[];try{x=JSON.parse(a.selectedOptions[0]?.dataset.locations||'[]')}catch(e){}l.innerHTML='<option value="">Select location</option>'+x.map(v=>`<option value="${v.id}">${v.name}</option>`).join('');if(old)l.value=String(old)}a.addEventListener('change',fill);fill()});</script>@endpush
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[name="stock_selection"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+            document.getElementById('asset_id').value = radio.dataset.asset;
+            document.getElementById('source_location_id').value = radio.dataset.location;
+        });
+    });
+});
+</script>
+@endpush

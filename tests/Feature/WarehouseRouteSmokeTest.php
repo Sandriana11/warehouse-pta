@@ -61,4 +61,19 @@ class WarehouseRouteSmokeTest extends TestCase
                 ->assertSee('warehouse_sidebar_collapsed', false);
         }
     }
+
+    public function test_dashboard_sections_have_explicit_responsive_card_wrappers(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->get(route('dashboard'))->assertOk()
+            ->assertSee('dashboard-kpi-card', false)
+            ->assertSee('dashboard-chart-grid', false)
+            ->assertSee('dashboard-panel-header', false)
+            ->assertSee('Recent Transfers')
+            ->assertSee('Recent Stock Movements')
+            ->assertSee('Items Requiring Attention')
+            ->assertSee('--dashboard-card-bg', false)
+            ->assertSee('.warehouse-theme', false);
+    }
 }

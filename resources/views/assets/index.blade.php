@@ -131,7 +131,9 @@
             <tbody>
                 @forelse ($assets as $asset)
                     @php
-                        $stock = (int) ($asset->current_stock ?? 0);
+                        $stock = auth()->user()->hasGlobalLocationAccess()
+                            ? (int) ($asset->current_stock ?? 0)
+                            : (int) $asset->locations->sum(fn ($location) => $location->pivot->quantity ?? 0);
                         $minimumStock = (int) ($asset->minimum_stock ?? 0);
 
                         $isOutOfStock = $stock <= 0;
@@ -174,7 +176,11 @@
                                      alt="Item Photo"
                                      width="48"
                                      height="48"
+                                     loading="lazy"
+                                     decoding="async"
+                                     onerror="this.hidden=true;this.nextElementSibling?.classList.remove('d-none')"
                                      class="item-photo">
+                                <div class="item-photo-placeholder d-none"><i class="bi bi-box-seam"></i></div>
                             @else
                                 <div class="item-photo-placeholder">
                                     <i class="bi bi-box-seam"></i>

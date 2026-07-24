@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asset;
+use App\Models\AssetLocation;
 use App\Models\Department;
 use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use App\Support\UploadValidation;
 
 class StockOutController extends Controller
 {
@@ -27,6 +29,14 @@ class StockOutController extends Controller
     public function create()
     {
         $assets = Asset::accessibleBy(auth()->user())->with(['unit', 'locations'])->where('current_stock', '>', 0)->orderBy('asset_name')->get();
+        if (!auth()->user()->hasGlobalLocationAccess()) {
+            $allowed = auth()->user()->accessibleLocationIds();
+            $assets->each(fn ($asset) =>
+                $asset->setRelation('locations', $asset->locations->whereIn('id', $allowed)
+                    ->filter(fn ($location) => ($location->pivot->quantity - $location->pivot->reserved_quantity - $location->pivot->borrowed_quantity) > 0)->values())
+            );
+            $assets = $assets->filter(fn ($asset) => $asset->locations->isNotEmpty())->values();
+        }
         $departments = Department::orderBy('name')->get();
         return view('stock-outs.create', compact('assets', 'departments'));
     }
@@ -37,21 +47,27 @@ class StockOutController extends Controller
             'asset_id' => ['required', 'exists:assets,id'], 'location_id' => ['required', 'exists:locations,id'], 'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'department_id' => ['nullable', 'exists:departments,id'], 'reference_number' => ['nullable', 'string', 'max:255'],
             'movement_date' => ['required', 'date'], 'purpose' => ['required', 'string', 'max:1000'], 'notes' => ['nullable', 'string', 'max:5000'],
-            'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
-            'do_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+            'po_file' => UploadValidation::purchaseDocument(),
+            'do_file' => UploadValidation::purchaseDocument(),
         ]);
         $stored = [];
         try {
             $movement = DB::transaction(function () use ($request, $data, &$stored) {
-                $asset = Asset::accessibleBy($request->user())->lockForUpdate()->findOrFail($data['asset_id']);
-                abort_unless($asset->locations()->whereKey($data['location_id'])->exists(), 403, 'Item is not available at the selected location.');
                 abort_unless($request->user()->hasGlobalLocationAccess() || in_array((int) $data['location_id'], $request->user()->accessibleLocationIds(), true), 403);
-                $before = (int) $asset->current_stock;
-                if ((int) $data['quantity'] > $before) {
-                    throw ValidationException::withMessages(['quantity' => "Quantity exceeds available stock ({$before})."]);
+                $asset = Asset::accessibleBy($request->user())->lockForUpdate()->findOrFail($data['asset_id']);
+                $locationStock = AssetLocation::query()->where('asset_id', $asset->id)
+                    ->where('location_id', $data['location_id'])->lockForUpdate()->firstOrFail();
+                $before = (int) $locationStock->quantity;
+                $available = $locationStock->available_quantity;
+                if ((int) $data['quantity'] > $available) {
+                    $locationName = $locationStock->location()->value('name') ?? 'selected location';
+                    throw ValidationException::withMessages([
+                        'quantity' => "Stock tidak mencukupi di lokasi {$locationName}. Tersedia {$available} unit.",
+                    ]);
                 }
-                $asset->current_stock = $after = $before - (int) $data['quantity'];
-                $asset->save();
+                $after = $before - (int) $data['quantity'];
+                $locationStock->update(['quantity' => $after]);
+                $asset->syncTotalStock();
                 $movement = StockMovement::create(array_merge($data, [
                     'movement_number' => $this->number(), 'movement_type' => 'stock_out', 'stock_before' => $before, 'stock_after' => $after,
                     'location_id' => $data['location_id'], 'warehouse_id' => $asset->warehouse_id, 'rack_id' => $asset->rack_id,

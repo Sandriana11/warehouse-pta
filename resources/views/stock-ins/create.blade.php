@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Add Stock In</title>
+    @include('layouts.partials.favicon')
 
     <link
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
@@ -253,7 +254,7 @@
                             </div>
                         @enderror
                     </div>
-                    <div class="col-md-6"><label class="form-label">Purchase Order (PO)</label><input type="file" name="po_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"><small class="text-muted">PDF/JPG/PNG, max 5 MB</small></div><div class="col-md-6"><label class="form-label">Delivery Order (DO)</label><input type="file" name="do_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"><small class="text-muted">PDF/JPG/PNG, max 5 MB</small></div>
+                    <div class="col-md-6"><label class="form-label">Purchase Order (PO)</label><input type="file" name="po_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control @error('po_file') is-invalid @enderror">@error('po_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF max 20 MB; image max 10 MB.</small></div><div class="col-md-6"><label class="form-label">Delivery Order (DO)</label><input type="file" name="do_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control @error('do_file') is-invalid @enderror">@error('do_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF max 20 MB; image max 10 MB.</small></div>
 
                     <div class="col-md-6">
                         <label for="movement_date" class="form-label">

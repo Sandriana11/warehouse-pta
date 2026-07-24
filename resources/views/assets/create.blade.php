@@ -273,7 +273,21 @@
                     </div>
                 @enderror
             </div>
-            <div class="col-lg-6 col-md-6 mb-4"><label class="form-label fw-semibold">Assigned Locations <span class="text-danger">*</span></label><select name="location_ids[]" class="form-select @error('location_ids') is-invalid @enderror" multiple size="4" required>@foreach($locations as $location)<option value="{{ $location->id }}" @selected(in_array($location->id, old('location_ids', [])))>{{ $location->name }}</option>@endforeach</select>@error('location_ids')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Select one or more locations. The Primary Location must also be selected here.</small></div>
+            <div class="col-lg-6 mb-4">
+                <label class="form-label fw-semibold">Location Allocation <span class="text-danger">*</span></label>
+                @foreach($locations as $location)
+                    <div class="input-group mb-2">
+                        <div class="input-group-text">
+                            <input class="form-check-input mt-0" type="checkbox" name="location_ids[]" value="{{ $location->id }}" @checked(in_array($location->id, old('location_ids', [])))>
+                        </div>
+                        <span class="input-group-text flex-grow-1 justify-content-start">{{ $location->name }}</span>
+                        <input type="number" min="0" step="1" name="allocation_quantities[{{ $location->id }}]" value="{{ old('allocation_quantities.'.$location->id, 0) }}" class="form-control" aria-label="Quantity at {{ $location->name }}">
+                    </div>
+                @endforeach
+                @error('location_ids')<div class="text-danger small">{{ $message }}</div>@enderror
+                @error('allocation_quantities')<div class="text-danger small">{{ $message }}</div>@enderror
+                <small class="text-muted">Select at least one location and enter its quantity. Total stock is calculated automatically.</small>
+            </div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">
@@ -368,9 +382,9 @@
                     Used as the low-stock threshold.
                 </small>
             </div>
-            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Reference File</label><input type="file" name="reference_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('reference_file') is-invalid @enderror">@error('reference_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF, JPG, JPEG, or PNG. Maximum 5 MB.</small></div>
-            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Purchase Order (PO)</label><input type="file" name="po_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('po_file') is-invalid @enderror">@error('po_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Optional. PDF/JPG/JPEG/PNG, maximum 5 MB.</small></div>
-            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Delivery Order (DO)</label><input type="file" name="do_file" accept=".pdf,.jpg,.jpeg,.png" class="form-control @error('do_file') is-invalid @enderror">@error('do_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Optional. PDF/JPG/JPEG/PNG, maximum 5 MB.</small></div>
+            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Reference File</label><input type="file" name="reference_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="form-control @error('reference_file') is-invalid @enderror">@error('reference_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF, JPG, JPEG, or PNG. Maximum 15 MB.</small></div>
+            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Purchase Order (PO)</label><input type="file" name="po_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control @error('po_file') is-invalid @enderror">@error('po_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF max 20 MB; JPG/PNG/WEBP max 10 MB.</small></div>
+            <div class="col-lg-6 mb-4"><label class="form-label fw-semibold">Delivery Order (DO)</label><input type="file" name="do_file" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control @error('do_file') is-invalid @enderror">@error('do_file')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">PDF max 20 MB; JPG/PNG/WEBP max 10 MB.</small></div>
 
             <div class="col-lg-3 col-md-6 mb-4">
                 <label class="form-label fw-semibold">
@@ -594,7 +608,7 @@
                        name="photo"
                        id="photo"
                        class="form-control @error('photo') is-invalid @enderror"
-                       accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
 
                 @error('photo')
                     <div class="invalid-feedback">
@@ -603,7 +617,7 @@
                 @enderror
 
                 <small class="text-muted">
-                    JPG, JPEG, or PNG. Maximum 2 MB.
+                    JPG, JPEG, PNG, or WEBP. Maximum 10 MB.
                 </small>
             </div>
         </div>

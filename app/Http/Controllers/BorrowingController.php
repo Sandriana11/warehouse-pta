@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asset;
+use App\Models\AssetLocation;
 use App\Models\Borrowing;
+use App\Models\Location;
 use App\Models\StockOpname;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class BorrowingController extends Controller
 {
@@ -43,13 +47,15 @@ class BorrowingController extends Controller
                 'asset.category',
                 'asset.brand',
                 'asset.location', 'asset.locations',
+                'sourceLocation',
+                'borrowerLocation',
                 'approver',
                 'returner',
             ])
             ->latest();
 
         if (!$this->isAdminRole()) {
-            $query->where(function ($q) { $q->where('user_id', Auth::id())->orWhereIn('location_id', Auth::user()->accessibleLocationIds()); });
+            $query->where('user_id', Auth::id());
         }
 
         $borrowings = $query->get();
@@ -59,81 +65,67 @@ class BorrowingController extends Controller
 
     public function create()
     {
-        $activeBorrowedAssetIds = Borrowing::whereIn('status', $this->activeBorrowingStatuses())
-            ->pluck('asset_id')
-            ->toArray();
+        $mode = request('location_scope', 'mine');
+        $locationIds = Auth::user()->accessibleLocationIds();
+        $stocks = AssetLocation::query()
+            ->with(['asset.category', 'asset.brand', 'asset.unit', 'location'])
+            ->whereHas('asset', fn ($q) => $q->where('item_type', 'borrowable')
+                ->whereNotIn('status', $this->blockedAssetStatuses()))
+            ->whereRaw('quantity - reserved_quantity - borrowed_quantity > 0')
+            ->when(!$this->isAdminRole() && $mode === 'mine', fn ($q) => $q->whereIn('location_id', $locationIds))
+            ->when(!$this->isAdminRole() && $mode === 'other', fn ($q) => $q->whereNotIn('location_id', $locationIds))
+            ->when(request('search'), fn ($q, $search) => $q->whereHas('asset', fn ($a) =>
+                $a->where('asset_name', 'like', "%{$search}%")->orWhere('asset_code', 'like', "%{$search}%")))
+            ->orderBy('location_id')->paginate(20)->withQueryString();
+        $borrowerLocations = Auth::user()->hasGlobalLocationAccess()
+            ? Location::where('is_active', true)->orderBy('name')->get()
+            : Auth::user()->locations()->where('is_active', true)->orderBy('name')->get();
+        $primaryLocationId = Auth::user()->primaryLocation()->value('locations.id')
+            ?? $borrowerLocations->first()?->id;
 
-        $stockOpnames = StockOpname::accessibleBy(Auth::user())->with([
-                'asset.category',
-                'asset.brand',
-                'asset.department',
-                'asset.location',
-            ])
-            ->where('physical_status', 'found')
-            ->where('condition_status', 'good')
-            ->whereHas('asset', function ($q) use ($activeBorrowedAssetIds) {
-                $q->whereNotIn('status', $this->blockedAssetStatuses())
-                  ->whereNotIn('id', $activeBorrowedAssetIds);
-            })
-            ->latest('opname_date')
-            ->get()
-            ->unique('asset_id');
-
-        $assets = $stockOpnames
-            ->pluck('asset')
-            ->filter()
-            ->sortBy('asset_name')
-            ->values();
-
-        return view('borrowings.create', compact('assets'));
+        return view('borrowings.create', compact('stocks', 'borrowerLocations', 'primaryLocationId', 'mode'));
     }
 
     public function store(Request $request)
     {
         $request->validate([
-            'asset_id' => 'required|exists:assets,id', 'location_id' => 'required|exists:locations,id',
+            'asset_id' => 'required|exists:assets,id',
+            'source_location_id' => 'required|exists:locations,id',
+            'borrower_location_id' => 'required|exists:locations,id',
+            'quantity' => 'required|integer|min:1|max:1000000',
             'purpose' => 'required|string|max:1000',
             'borrow_date' => 'required|date',
-            'return_date' => 'required|date|after_or_equal:borrow_date',
+            'expected_return_date' => 'required|date|after_or_equal:borrow_date',
             'notes' => 'nullable|string|max:1000',
         ]);
+        abort_unless($request->user()->hasGlobalLocationAccess()
+            || in_array((int) $request->borrower_location_id, $request->user()->accessibleLocationIds(), true), 403);
 
-        $asset = Asset::accessibleBy($request->user())->where('id', $request->asset_id)
-            ->whereHas('locations', fn ($q) => $q->whereKey($request->location_id))
-            ->whereHas('stockOpnames', function ($q) {
-                $q->where('physical_status', 'found')
-                  ->where('condition_status', 'good');
-            })
-            ->whereNotIn('status', $this->blockedAssetStatuses())
-            ->first();
+        DB::transaction(function () use ($request) {
+            $stock = AssetLocation::query()->where('asset_id', $request->asset_id)
+                ->where('location_id', $request->source_location_id)->lockForUpdate()->firstOrFail();
+            if ((int) $request->quantity > $stock->available_quantity) {
+                throw ValidationException::withMessages([
+                    'quantity' => "Quantity melebihi stok tersedia ({$stock->available_quantity}).",
+                ]);
+            }
 
-        if (!$asset) {
-            return back()
-                ->withInput()
-                ->with('error', 'Asset tidak tersedia, stok kosong, rusak, hilang, disposal, atau sedang maintenance.');
-        }
-
-        $activeBorrowing = Borrowing::where('asset_id', $asset->id)
-            ->whereIn('status', $this->activeBorrowingStatuses())
-            ->exists();
-
-        if ($activeBorrowing) {
-            return back()
-                ->withInput()
-                ->with('error', 'Asset ini sedang dalam proses peminjaman atau sudah dipinjam.');
-        }
-
-        Borrowing::create([
-            'borrowing_code' => 'BRW-' . now()->format('YmdHis'),
-            'user_id' => Auth::id(),
-            'asset_id' => $asset->id,
-            'location_id' => $request->location_id,
-            'purpose' => $request->purpose,
-            'borrow_date' => $request->borrow_date,
-            'return_date' => $request->return_date,
-            'notes' => $request->notes,
-            'status' => 'pending',
-        ]);
+            Borrowing::create([
+                'borrowing_code' => 'BRW-'.now()->format('YmdHis').'-'.random_int(100, 999),
+                'user_id' => Auth::id(),
+                'asset_id' => $stock->asset_id,
+                'location_id' => $stock->location_id,
+                'source_location_id' => $stock->location_id,
+                'borrower_location_id' => $request->borrower_location_id,
+                'quantity' => $request->quantity,
+                'purpose' => $request->purpose,
+                'borrow_date' => $request->borrow_date,
+                'return_date' => $request->expected_return_date,
+                'expected_return_date' => $request->expected_return_date,
+                'notes' => $request->notes,
+                'status' => 'pending',
+            ]);
+        }, 3);
 
         return redirect()
             ->route('borrowings.index')
@@ -152,6 +144,8 @@ class BorrowingController extends Controller
             'asset.category',
             'asset.brand',
             'asset.location',
+            'sourceLocation',
+            'borrowerLocation',
             'approver',
             'returner',
         ]);
@@ -220,37 +214,37 @@ class BorrowingController extends Controller
             return back()->with('error', 'Request ini sudah diproses.');
         }
 
-        $borrowing->load('asset');
-
-        if (!$borrowing->asset) {
-            return back()->with('error', 'Asset tidak ditemukan.');
-        }
-
-        $assetUnavailable = Borrowing::where('asset_id', $borrowing->asset_id)
-            ->where('id', '!=', $borrowing->id)
-            ->whereIn('status', $this->activeBorrowingStatuses())
-            ->exists();
-
-        if ($assetUnavailable) {
-            return back()->with('error', 'Asset ini sudah masuk request peminjaman lain atau sedang dipinjam.');
-        }
-
-        if (in_array($borrowing->asset->status, $this->blockedAssetStatuses())) {
-            return back()->with('error', 'Asset tidak tersedia untuk dipinjam.');
-        }
-
-        $borrowing->update([
-            'status' => 'borrowed',
-            'approved_by' => Auth::id(),
-            'approved_at' => now(),
-        ]);
-
-        $borrowing->asset->update([
-            'status' => 'borrowed',
-            'assigned_user_id' => $borrowing->user_id,
-        ]);
+        DB::transaction(function () use ($borrowing) {
+            $borrowing = Borrowing::query()->lockForUpdate()->findOrFail($borrowing->id);
+            abort_unless($borrowing->status === 'pending', 422, 'Request ini sudah diproses.');
+            $stock = AssetLocation::query()->where('asset_id', $borrowing->asset_id)
+                ->where('location_id', $borrowing->source_location_id)->lockForUpdate()->firstOrFail();
+            if ($borrowing->quantity > $stock->available_quantity) {
+                throw ValidationException::withMessages([
+                    'quantity' => "Stok tersedia hanya {$stock->available_quantity} unit.",
+                ]);
+            }
+            $stock->increment('reserved_quantity', $borrowing->quantity);
+            $borrowing->update(['status' => 'approved', 'approved_by' => Auth::id(), 'approved_at' => now()]);
+        }, 3);
 
         return back()->with('success', 'Peminjaman berhasil di-approve.');
+    }
+
+    public function handover(Borrowing $borrowing)
+    {
+        abort_unless($this->isAdminRole(), 403);
+        DB::transaction(function () use ($borrowing) {
+            $borrowing = Borrowing::query()->lockForUpdate()->findOrFail($borrowing->id);
+            abort_unless($borrowing->status === 'approved', 422);
+            $stock = AssetLocation::query()->where('asset_id', $borrowing->asset_id)
+                ->where('location_id', $borrowing->source_location_id)->lockForUpdate()->firstOrFail();
+            abort_unless($stock->reserved_quantity >= $borrowing->quantity, 422);
+            $stock->decrement('reserved_quantity', $borrowing->quantity);
+            $stock->increment('borrowed_quantity', $borrowing->quantity);
+            $borrowing->update(['status' => 'borrowed']);
+        }, 3);
+        return back()->with('success', 'Barang telah diserahkan kepada peminjam.');
     }
 
     public function reject(Request $request, Borrowing $borrowing)
@@ -320,19 +314,17 @@ class BorrowingController extends Controller
             return back()->with('error', 'Asset tidak ditemukan.');
         }
 
-        $borrowing->update([
-            'status' => 'returned',
-            'returned_by' => Auth::id(),
-            'returned_at' => now(),
-            'return_condition' => $request->return_condition,
-            'return_notes' => $request->return_notes,
-        ]);
-
-        $borrowing->asset->update([
-            'status' => $request->return_condition === 'damaged' ? 'damaged' : 'active',
-            'condition' => $request->return_condition,
-            'assigned_user_id' => null,
-        ]);
+        DB::transaction(function () use ($borrowing, $request) {
+            $borrowing = Borrowing::query()->lockForUpdate()->findOrFail($borrowing->id);
+            $stock = AssetLocation::query()->where('asset_id', $borrowing->asset_id)
+                ->where('location_id', $borrowing->source_location_id)->lockForUpdate()->firstOrFail();
+            abort_unless($stock->borrowed_quantity >= $borrowing->quantity, 422);
+            $stock->decrement('borrowed_quantity', $borrowing->quantity);
+            $borrowing->update([
+                'status' => 'returned', 'returned_by' => Auth::id(), 'returned_at' => now(),
+                'return_condition' => $request->return_condition, 'return_notes' => $request->return_notes,
+            ]);
+        }, 3);
 
         return redirect()
             ->route('borrowings.show', $borrowing)
@@ -349,7 +341,16 @@ class BorrowingController extends Controller
             return back()->with('error', 'Data peminjaman aktif tidak bisa dihapus.');
         }
 
-        $borrowing->delete();
+        DB::transaction(function () use ($borrowing) {
+            $borrowing = Borrowing::query()->lockForUpdate()->findOrFail($borrowing->id);
+            if ($borrowing->status === 'approved') {
+                $stock = AssetLocation::query()->where('asset_id', $borrowing->asset_id)
+                    ->where('location_id', $borrowing->source_location_id)->lockForUpdate()->firstOrFail();
+                abort_unless($stock->reserved_quantity >= $borrowing->quantity, 422);
+                $stock->decrement('reserved_quantity', $borrowing->quantity);
+            }
+            $borrowing->delete();
+        }, 3);
 
         return redirect()
             ->route('borrowings.index')

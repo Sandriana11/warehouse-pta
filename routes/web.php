@@ -303,6 +303,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         )->name('borrowings.approve');
 
         Route::post(
+            '/borrowings/{borrowing}/handover',
+            [BorrowingController::class, 'handover']
+        )->name('borrowings.handover');
+
+        Route::post(
             '/borrowings/{borrowing}/reject',
             [BorrowingController::class, 'reject']
         )->name('borrowings.reject');
@@ -365,8 +370,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
             'create',
             'store',
             'show',
-            'destroy',
         ]);
+        Route::get('/asset-transfers/{assetTransfer}/attachment', [AssetTransferController::class, 'attachment'])
+            ->name('asset-transfers.attachment');
 
         Route::get('/asset-transfers-export/pdf', [AssetTransferController::class, 'exportPdf'])
             ->name('asset-transfers.export-pdf');

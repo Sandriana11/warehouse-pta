@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asset;
+use App\Models\AssetLocation;
 use App\Models\StockMovement;
 use App\Models\Vendor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use App\Support\UploadValidation;
 
 class StockInController extends Controller
 {
@@ -99,6 +101,12 @@ class StockInController extends Controller
             ])
             ->orderBy('asset_name')
             ->get();
+        if (!auth()->user()->hasGlobalLocationAccess()) {
+            $allowed = auth()->user()->accessibleLocationIds();
+            $assets->each(fn ($asset) =>
+                $asset->setRelation('locations', $asset->locations->whereIn('id', $allowed)->values())
+            );
+        }
 
         $suppliers = Vendor::query()
             ->when(
@@ -168,8 +176,8 @@ class StockInController extends Controller
                     'string',
                     'max:5000',
                 ],
-                'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
-                'do_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+                'po_file' => UploadValidation::purchaseDocument(),
+                'do_file' => UploadValidation::purchaseDocument(),
             ],
             [
                 'asset_id.required' =>
@@ -207,15 +215,15 @@ class StockInController extends Controller
         $storedFiles = [];
         try {
         $stockMovement = DB::transaction(function () use ($validated, $request, &$storedFiles) {
-            $asset = Asset::query()
-                ->accessibleBy($request->user())
-                ->lockForUpdate()
-                ->findOrFail($validated['asset_id']);
-            abort_unless($asset->locations()->whereKey($validated['location_id'])->exists(), 403, 'Item is not available at the selected location.');
             abort_unless($request->user()->hasGlobalLocationAccess() || in_array((int) $validated['location_id'], $request->user()->accessibleLocationIds(), true), 403);
+            $asset = Asset::query()->lockForUpdate()->findOrFail($validated['asset_id']);
+            $locationStock = AssetLocation::query()->lockForUpdate()->firstOrCreate(
+                ['asset_id' => $asset->id, 'location_id' => $validated['location_id']],
+                ['is_primary' => false, 'quantity' => 0, 'reserved_quantity' => 0, 'borrowed_quantity' => 0]
+            );
 
             $quantity = (int) $validated['quantity'];
-            $stockBefore = (int) ($asset->current_stock ?? 0);
+            $stockBefore = (int) $locationStock->quantity;
             $stockAfter = $stockBefore + $quantity;
 
             $supplierId = $validated['supplier_id']
@@ -226,13 +234,13 @@ class StockInController extends Controller
              * Menggunakan assignment langsung supaya tidak terganggu
              * apabila current_stock belum dimasukkan ke $fillable.
              */
-            $asset->current_stock = $stockAfter;
-
             if ($supplierId !== null) {
                 $asset->supplier_id = $supplierId;
             }
 
             $asset->save();
+            $locationStock->update(['quantity' => $stockAfter]);
+            $asset->syncTotalStock();
 
             $movement = StockMovement::create([
                 'movement_number' => $this->generateMovementNumber(),

@@ -3,6 +3,7 @@
 @section('title', 'Reports & Analytics')
 
 @section('content')
+<div class="alert alert-info d-flex justify-content-between align-items-center"><div><strong>Stock Transfer Report</strong><div class="small">{{ $stockTransferTotal }} total transfers; {{ $stockTransfersThisMonth }} this month.</div></div><a href="{{ route('asset-transfers.index') }}" class="btn btn-sm btn-primary">Open Transfer Report</a></div>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>

@@ -9,7 +9,7 @@ class LocationController extends Controller
 {
     public function index()
     {
-        $locations = Location::latest()->get();
+        $locations = Location::withCount(['users', 'assets'])->latest()->get();
 
         return view('locations.index', compact('locations'));
     }

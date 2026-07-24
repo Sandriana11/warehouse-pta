@@ -4,9 +4,24 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'Warehouse PTA')</title>
+    @include('layouts.partials.favicon')
+
+    <script>
+        (function () {
+            var theme = 'light';
+            try {
+                var savedTheme = localStorage.getItem('warehouse_theme');
+                if (savedTheme === 'dark-logistics') theme = savedTheme;
+            } catch (error) {}
+            document.documentElement.dataset.theme = theme;
+            document.documentElement.classList.toggle('warehouse-theme', theme === 'dark-logistics');
+        })();
+    </script>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="{{ asset('css/warehouse-theme.css') }}">
+    <script src="{{ asset('js/warehouse-theme.js') }}" defer></script>
 
     <script>
         (function () {
@@ -280,7 +295,7 @@
 
     @stack('styles')
 </head>
-<body>
+<body class="warehouse-app">
 
 <div class="wrapper">
     @include('layouts.sidebar')

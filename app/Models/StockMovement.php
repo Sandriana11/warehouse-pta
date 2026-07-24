@@ -23,6 +23,7 @@ class StockMovement extends Model
     protected $fillable = [
         'movement_number',
         'asset_id',
+        'stock_transfer_id',
         'movement_type',
         'quantity',
         'stock_before',
@@ -50,6 +51,11 @@ class StockMovement extends Model
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class);
+    }
+
+    public function stockTransfer(): BelongsTo
+    {
+        return $this->belongsTo(StockTransfer::class);
     }
 
     public function location(): BelongsTo

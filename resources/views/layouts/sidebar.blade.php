@@ -45,6 +45,10 @@
 
             <li><a href="{{ route('stock-outs.index') }}" class="{{ request()->routeIs('stock-outs.*') ? 'active' : '' }}"><i class="bi bi-box-arrow-up"></i> Stock Out</a></li>
 
+            @if(in_array(auth()->user()->role, ['super_admin', 'admin']))
+                <li><a href="{{ route('asset-transfers.index') }}" class="{{ request()->routeIs('asset-transfers.*') ? 'active' : '' }}"><i class="bi bi-arrow-left-right"></i> Stock Transfer</a></li>
+            @endif
+
             <li>
                 <a href="{{ route('stock-opnames.index') }}"
                    class="{{ request()->routeIs('stock-opnames.*') ? 'active' : '' }}">

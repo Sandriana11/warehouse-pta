@@ -13,7 +13,8 @@ class Borrowing extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->useLogName('borrowing')->logOnly([
-            'borrowing_code','user_id','asset_id','location_id','status','borrow_date','return_date',
+            'borrowing_code','user_id','asset_id','location_id','source_location_id',
+            'borrower_location_id','quantity','status','borrow_date','return_date',
             'approved_by','approved_at','returned_by','returned_at','return_condition',
         ])->logOnlyDirty()->dontSubmitEmptyLogs();
     }
@@ -22,9 +23,13 @@ class Borrowing extends Model
         'user_id',
         'asset_id',
         'location_id',
+        'source_location_id',
+        'borrower_location_id',
+        'quantity',
         'purpose',
         'borrow_date',
         'return_date',
+        'expected_return_date',
         'status',
         'approved_by',
         'approved_at',
@@ -40,6 +45,8 @@ class Borrowing extends Model
         'return_date' => 'date',
         'approved_at' => 'datetime',
         'returned_at' => 'datetime',
+        'expected_return_date' => 'date',
+        'quantity' => 'integer',
     ];
 
     public function user()
@@ -53,10 +60,23 @@ class Borrowing extends Model
     }
 
     public function location() { return $this->belongsTo(Location::class); }
+    public function sourceLocation() { return $this->belongsTo(Location::class, 'source_location_id'); }
+    public function borrowerLocation() { return $this->belongsTo(Location::class, 'borrower_location_id'); }
     public function scopeAccessibleBy(Builder $query, User $user): Builder
-    { return $user->hasGlobalLocationAccess() ? $query : $query->whereIn('location_id', $user->accessibleLocationIds()); }
+    {
+        return $user->hasGlobalLocationAccess()
+            ? $query
+            : $query->where(fn ($q) => $q->where('user_id', $user->id)
+                ->orWhereIn('source_location_id', $user->accessibleLocationIds())
+                ->orWhereIn('borrower_location_id', $user->accessibleLocationIds()));
+    }
     public function isAccessibleBy(User $user): bool
-    { return $user->hasGlobalLocationAccess() || in_array((int) $this->location_id, $user->accessibleLocationIds(), true); }
+    {
+        return $user->hasGlobalLocationAccess()
+            || (int) $this->user_id === (int) $user->id
+            || in_array((int) $this->source_location_id, $user->accessibleLocationIds(), true)
+            || in_array((int) $this->borrower_location_id, $user->accessibleLocationIds(), true);
+    }
 
     public function approver()
     {

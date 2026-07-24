@@ -78,7 +78,7 @@ class UserManagementController extends Controller
 
             'password' => Hash::make($validated['password']),
         ]);
-        $user->locations()->sync($validated['location_ids'] ?? []);
+        $this->syncLocations($user, $validated);
         });
 
         return redirect()
@@ -164,7 +164,7 @@ class UserManagementController extends Controller
 
         DB::transaction(function () use ($user, $data, $validated) {
             $user->update($data);
-            $user->locations()->sync($validated['location_ids'] ?? []);
+            $this->syncLocations($user, $validated);
         });
 
         return redirect()
@@ -230,6 +230,13 @@ class UserManagementController extends Controller
 
             'location_ids' => [Rule::requiredIf(fn () => request('role') === 'user'), 'array', 'min:1'],
             'location_ids.*' => ['integer', 'distinct', 'exists:locations,id'],
+            'primary_location_id' => [
+                Rule::requiredIf(fn () => request('role') === 'user'),
+                'nullable',
+                'integer',
+                'exists:locations,id',
+                Rule::in(request('location_ids', [])),
+            ],
 
             'department_id' => [
                 'nullable',
@@ -297,5 +304,14 @@ class UserManagementController extends Controller
             'password.confirmed' =>
                 'Konfirmasi password tidak sesuai.',
         ];
+    }
+
+    private function syncLocations(User $user, array $validated): void
+    {
+        $primaryId = (int) ($validated['primary_location_id'] ?? 0);
+        $sync = collect($validated['location_ids'] ?? [])->mapWithKeys(
+            fn ($id) => [(int) $id => ['is_primary' => (int) $id === $primaryId]]
+        );
+        $user->locations()->sync($sync->all());
     }
 }

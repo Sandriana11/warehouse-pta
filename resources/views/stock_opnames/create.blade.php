@@ -88,6 +88,8 @@
 
         <div class="mb-4"><label class="form-label fw-semibold">Location</label><select required name="location_id" id="location_id" class="form-select @error('location_id') is-invalid @enderror"><option value="">Select asset first</option></select>@error('location_id')<div class="invalid-feedback">{{ $message }}</div>@enderror</div>
 
+        <div class="mb-4"><label class="form-label fw-semibold">Actual Quantity</label><input required type="number" min="0" step="1" name="actual_quantity" value="{{ old('actual_quantity') }}" class="form-control @error('actual_quantity') is-invalid @enderror">@error('actual_quantity')<div class="invalid-feedback">{{ $message }}</div>@enderror<small class="text-muted">Expected stock is read from the selected location and the difference will be recorded as an adjustment.</small></div>
+
         <div class="row">
 
             <div class="col-md-6 mb-4">

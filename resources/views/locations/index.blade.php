@@ -60,6 +60,8 @@
                     <th>Address</th>
 
                     <th>Status</th>
+                    <th>Users</th>
+                    <th>Assets</th>
 
                     <th width="150">Actions</th>
 
@@ -78,6 +80,8 @@
                         <td>
                             <strong>{{ $location->name }}</strong>
                         </td>
+                        <td>{{ $location->users_count }}</td>
+                        <td>{{ $location->assets_count }}</td>
 
                         <td>{{ $location->code }}</td>
 
@@ -138,7 +142,7 @@
 
                     <tr>
 
-                        <td colspan="7"
+                            <td colspan="9"
                             class="text-center py-5 text-muted">
 
                             No locations found.

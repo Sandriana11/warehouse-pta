@@ -19,6 +19,9 @@ class StockOpname extends Model
     protected $fillable = [
         'asset_id',
         'location_id',
+        'expected_quantity',
+        'actual_quantity',
+        'quantity_difference',
         'checked_by',
         'opname_date',
         'physical_status',

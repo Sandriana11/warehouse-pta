@@ -159,7 +159,21 @@ class Asset extends Model
     public function locations(): BelongsToMany
     {
         return $this->belongsToMany(Location::class, 'asset_location')
-            ->withPivot('is_primary')->withTimestamps();
+            ->withPivot([
+                'is_primary', 'quantity', 'reserved_quantity',
+                'borrowed_quantity', 'minimum_stock',
+            ])->withTimestamps();
+    }
+
+    public function locationStocks(): HasMany
+    {
+        return $this->hasMany(AssetLocation::class);
+    }
+
+    public function syncTotalStock(): void
+    {
+        $this->current_stock = (int) $this->locationStocks()->sum('quantity');
+        $this->save();
     }
 
     public function scopeAccessibleBy(Builder $query, User $user): Builder
@@ -205,7 +219,7 @@ class Asset extends Model
 
     public function transfers(): HasMany
     {
-        return $this->hasMany(AssetTransfer::class);
+        return $this->hasMany(StockTransfer::class);
     }
 
     public function stockOpnames(): HasMany

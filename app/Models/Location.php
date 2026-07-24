@@ -29,12 +29,21 @@ class Location extends Model
     public function assets(): BelongsToMany
     {
         return $this->belongsToMany(Asset::class, 'asset_location')
-            ->withPivot('is_primary')
+            ->withPivot([
+                'is_primary', 'quantity', 'reserved_quantity',
+                'borrowed_quantity', 'minimum_stock',
+            ])
             ->withTimestamps();
+    }
+
+    public function assetStocks(): HasMany
+    {
+        return $this->hasMany(AssetLocation::class);
     }
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'location_user')->withTimestamps();
+        return $this->belongsToMany(User::class, 'location_user')
+            ->withPivot('is_primary')->withTimestamps();
     }
 }

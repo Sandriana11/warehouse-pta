@@ -78,6 +78,13 @@
             </div>
         </div>
 
+        {{-- Appearance --}}
+        <button type="button" id="themeToggle" class="theme-toggle-btn"
+                aria-label="Switch to Dark Logistics Mode" aria-pressed="false"
+                title="Switch to Dark Logistics Mode">
+            <i class="bi bi-moon-stars-fill" aria-hidden="true"></i>
+        </button>
+
         {{-- Profile --}}
         <div class="dropdown">
             <button class="btn d-flex align-items-center gap-2 border-0 bg-transparent"

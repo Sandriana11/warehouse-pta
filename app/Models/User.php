@@ -85,7 +85,13 @@ class User extends Authenticatable
 
     public function locations(): BelongsToMany
     {
-        return $this->belongsToMany(Location::class, 'location_user')->withTimestamps();
+        return $this->belongsToMany(Location::class, 'location_user')
+            ->withPivot('is_primary')->withTimestamps();
+    }
+
+    public function primaryLocation(): BelongsToMany
+    {
+        return $this->locations()->wherePivot('is_primary', true);
     }
 
     public function accessibleLocationIds(): array

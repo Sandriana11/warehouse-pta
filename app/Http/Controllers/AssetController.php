@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use App\Support\UploadValidation;
 
 class AssetController extends Controller
 {
@@ -49,6 +51,12 @@ class AssetController extends Controller
             ->latest()
             ->paginate(10)
             ->withQueryString();
+        if (!$request->user()->hasGlobalLocationAccess()) {
+            $allowedLocationIds = $request->user()->accessibleLocationIds();
+            $assets->getCollection()->each(fn ($asset) =>
+                $asset->setRelation('locations', $asset->locations->whereIn('id', $allowedLocationIds)->values())
+            );
+        }
 
         $categories = Category::query()
             ->when(
@@ -254,6 +262,22 @@ class AssetController extends Controller
         }
 
         $asset->load($relations);
+        if (!request()->user()->hasGlobalLocationAccess()) {
+            $allowedLocationIds = request()->user()->accessibleLocationIds();
+            $asset->setRelation('locations', $asset->locations->whereIn('id', $allowedLocationIds)->values());
+            if ($asset->relationLoaded('stockMovements')) {
+                $asset->setRelation('stockMovements', $asset->stockMovements->whereIn('location_id', $allowedLocationIds)->values());
+            }
+            if ($asset->relationLoaded('stockOpnames')) {
+                $asset->setRelation('stockOpnames', $asset->stockOpnames->whereIn('location_id', $allowedLocationIds)->values());
+            }
+            if ($asset->relationLoaded('borrowings')) {
+                $asset->setRelation('borrowings', $asset->borrowings->filter(fn ($borrowing) =>
+                    (int) $borrowing->user_id === (int) request()->user()->id
+                    || in_array((int) $borrowing->source_location_id, $allowedLocationIds, true)
+                )->values());
+            }
+        }
 
         return view('assets.show', compact('asset'));
     }
@@ -266,6 +290,7 @@ class AssetController extends Controller
 
     public function edit(Asset $asset)
     {
+        abort_unless($asset->isAccessibleBy(request()->user()), 403);
         $asset->load('locations');
         $categories = Category::query()
             ->when(
@@ -372,6 +397,8 @@ class AssetController extends Controller
 
     public function update(Request $request, Asset $asset)
     {
+        abort_unless($asset->isAccessibleBy($request->user()), 403);
+
         $validated = $request->validate(
             $this->validationRules($request, $asset),
             $this->validationMessages()
@@ -382,7 +409,23 @@ class AssetController extends Controller
             $request,
             $asset
         ) {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
+            abort_unless($asset->isAccessibleBy($request->user()), 403);
+
             $stockBefore = (int) $asset->current_stock;
+            $stockAfter = (int) $validated['quantity'];
+
+            if ($stockAfter < $stockBefore && Schema::hasTable('borrowings')) {
+                $allocatedQuantity = $asset->borrowings()
+                    ->whereIn('status', ['pending', 'approved', 'borrowed'])
+                    ->count();
+
+                if ($stockAfter < $allocatedQuantity) {
+                    throw ValidationException::withMessages([
+                        'quantity' => "Quantity tidak dapat dikurangi karena masih terdapat {$allocatedQuantity} unit yang sedang dipinjam atau dialokasikan.",
+                    ]);
+                }
+            }
 
             $data = $this->prepareItemData(
                 $validated,
@@ -391,16 +434,9 @@ class AssetController extends Controller
             );
 
             if ($request->hasFile('photo')) {
-                if (
-                    $asset->photo &&
-                    Storage::disk('public')->exists($asset->photo)
-                ) {
-                    Storage::disk('public')->delete($asset->photo);
-                }
-
-                $data['photo'] = $request
-                    ->file('photo')
-                    ->store('assets', 'public');
+                $oldPhoto = $asset->photo;
+                $data['photo'] = $request->file('photo')->store('assets', 'public');
+                if ($oldPhoto) DB::afterCommit(fn () => Storage::disk('public')->delete($oldPhoto));
             }
 
             if ($request->hasFile('reference_file')) {
@@ -453,7 +489,8 @@ class AssetController extends Controller
                     'reference_number' => null,
                     'movement_date' => now()->toDateString(),
                     'purpose' => 'Manual stock adjustment',
-                    'notes' => 'Stock changed from Edit Item.',
+                    'notes' => 'Manual quantity adjustment from Edit Item ('
+                        .($stockAfter > $stockBefore ? 'increase' : 'decrease').').',
                     'created_by' => auth()->id(),
                 ]);
             }
@@ -537,11 +574,44 @@ class AssetController extends Controller
     public function reference(Asset $asset)
     {
         abort_unless($asset->isAccessibleBy(request()->user()), 403);
-        abort_unless($asset->reference_file_path && Storage::disk('public')->exists($asset->reference_file_path), 404);
-        $mime = Storage::disk('public')->mimeType($asset->reference_file_path);
-        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
-        return Storage::disk('public')->response($asset->reference_file_path, $asset->reference_file_original_name, [
-            'Content-Type' => $mime, 'Content-Disposition' => 'inline; filename="'.addslashes($asset->reference_file_original_name).'"',
+
+        $disk = Storage::disk('public');
+        $path = $asset->reference_file_path;
+        abort_unless($path && $disk->exists($path), 404);
+
+        try {
+            $mime = $disk->mimeType($path);
+        } catch (\Throwable) {
+            $mime = null;
+        }
+
+        if (!$mime || in_array(strtolower($mime), ['application/octet-stream', 'binary/octet-stream'], true)) {
+            $mime = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+                'pdf' => 'application/pdf',
+                'jpg', 'jpeg' => 'image/jpeg',
+                'png' => 'image/png',
+                default => null,
+            };
+        }
+
+        $allowedMimeTypes = [
+            'application/pdf',
+            'image/jpeg',
+            'image/jpg',
+            'image/png',
+        ];
+        abort_unless($mime && in_array(strtolower($mime), $allowedMimeTypes, true), 415);
+
+        $originalName = $asset->reference_file_original_name ?: basename($path);
+        $safeFileName = mb_substr(
+            str_replace(['"', "\r", "\n"], '', basename($originalName)),
+            0,
+            200
+        ) ?: 'reference';
+
+        return $disk->response($path, $safeFileName, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => 'inline; filename="'.$safeFileName.'"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -554,7 +624,7 @@ class AssetController extends Controller
         $name = $asset->{"{$type}_file_original_name"};
         abort_unless($path && Storage::disk('public')->exists($path), 404);
         $mime = Storage::disk('public')->mimeType($path);
-        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
+        abort_unless(in_array($mime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true), 415);
         return Storage::disk('public')->response($path, $name, [
             'Content-Type' => $mime, 'Content-Disposition' => 'inline; filename="'.addslashes($name).'"',
             'X-Content-Type-Options' => 'nosniff',
@@ -805,6 +875,8 @@ class AssetController extends Controller
 
             'location_ids' => ['required', 'array', 'min:1'],
             'location_ids.*' => ['integer', 'distinct', 'exists:locations,id'],
+            'allocation_quantities' => ['required', 'array'],
+            'allocation_quantities.*' => ['nullable', 'integer', 'min:0', 'max:1000000'],
 
             'warehouse_id' => [
                 'required',
@@ -843,7 +915,7 @@ class AssetController extends Controller
             ],
 
             'quantity' => [
-                $asset ? 'nullable' : 'required',
+                'required',
                 'integer',
                 'min:0',
                 'max:1000000',
@@ -924,18 +996,10 @@ class AssetController extends Controller
                 'string',
             ],
 
-            'photo' => [
-                'nullable',
-                'image',
-                'mimes:jpg,jpeg,png',
-                'max:2048',
-            ],
-            'reference_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png',
-                'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
-            'po_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png',
-                'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
-            'do_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png',
-                'mimetypes:application/pdf,image/jpeg,image/png', 'max:5120'],
+            'photo' => UploadValidation::photo(),
+            'reference_file' => UploadValidation::referenceDocument(),
+            'po_file' => UploadValidation::purchaseDocument(),
+            'do_file' => UploadValidation::purchaseDocument(),
         ];
     }
 
@@ -993,8 +1057,6 @@ class AssetController extends Controller
             'purchase_price.min' =>
                 'Purchase Price tidak boleh kurang dari 0.',
 
-            'photo.max' =>
-                'Ukuran foto maksimal 2 MB.',
         ];
     }
 
@@ -1010,15 +1072,11 @@ class AssetController extends Controller
         ?Asset $asset = null
     ): array {
         $currentStock = $asset
-            ? (int) (
-                $validated['current_stock']
-                ?? $asset->current_stock
-                ?? 0
+            ? collect($validated['location_ids'])->sum(
+                fn ($id) => (int) ($validated['allocation_quantities'][$id] ?? 0)
             )
-            : (int) (
-                $validated['current_stock']
-                ?? $validated['quantity']
-                ?? 0
+            : collect($validated['location_ids'])->sum(
+                fn ($id) => (int) ($validated['allocation_quantities'][$id] ?? 0)
             );
 
         return [
@@ -1307,7 +1365,42 @@ class AssetController extends Controller
     private function syncLocations(Asset $asset, array $validated): void
     {
         $ids = collect($validated['location_ids'])->unique();
-        $asset->locations()->sync($ids->mapWithKeys(fn ($id) => [$id => ['is_primary' => (int) $id === (int) $validated['location_id']]])->all());
+        $existing = $asset->locationStocks()->get()->keyBy('location_id');
+        $removed = $existing->keys()->diff($ids);
+
+        foreach ($removed as $locationId) {
+            $stock = $existing->get($locationId);
+            if ($stock && ($stock->reserved_quantity > 0 || $stock->borrowed_quantity > 0)) {
+                $name = Location::find($locationId)?->name ?? "ID {$locationId}";
+                throw ValidationException::withMessages([
+                    'location_ids' => "Lokasi {$name} tidak dapat dihapus karena masih memiliki stok reserved atau borrowed.",
+                ]);
+            }
+        }
+
+        foreach ($ids as $locationId) {
+            $stock = $existing->get((int) $locationId);
+            $newQuantity = (int) ($validated['allocation_quantities'][$locationId] ?? 0);
+            $committed = (int) ($stock?->reserved_quantity ?? 0) + (int) ($stock?->borrowed_quantity ?? 0);
+            if ($newQuantity < $committed) {
+                $name = Location::find($locationId)?->name ?? "ID {$locationId}";
+                throw ValidationException::withMessages([
+                    "allocation_quantities.{$locationId}" =>
+                        "Quantity lokasi {$name} tidak boleh kurang dari {$committed} unit reserved/borrowed.",
+                ]);
+            }
+        }
+
+        $asset->locations()->sync($ids->mapWithKeys(function ($id) use ($validated, $existing) {
+            $old = $existing->get((int) $id);
+            return [$id => [
+                'is_primary' => (int) $id === (int) $validated['location_id'],
+                'quantity' => (int) ($validated['allocation_quantities'][$id] ?? 0),
+                'reserved_quantity' => (int) ($old?->reserved_quantity ?? 0),
+                'borrowed_quantity' => (int) ($old?->borrowed_quantity ?? 0),
+                'minimum_stock' => $old?->minimum_stock,
+            ]];
+        })->all());
     }
 
     private function safeOriginalName(string $name): string

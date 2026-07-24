@@ -67,7 +67,7 @@
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
-        @if($asset->reference_file_path)<a target="_blank" href="{{ route('assets.reference',$asset) }}" class="btn btn-outline-primary"><i class="bi bi-paperclip"></i> View Reference</a>@endif
+        @if($asset->reference_file_path)<a target="_blank" rel="noopener noreferrer" href="{{ route('assets.reference',$asset) }}" class="btn btn-outline-primary"><i class="bi bi-paperclip"></i> View Reference</a>@endif
         @if($asset->po_file_path)<a target="_blank" href="{{ route('assets.document',[$asset,'po']) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-text"></i> View PO</a>@endif
         @if($asset->do_file_path)<a target="_blank" href="{{ route('assets.document',[$asset,'do']) }}" class="btn btn-outline-warning"><i class="bi bi-file-earmark-check"></i> View DO</a>@endif
 
@@ -209,6 +209,8 @@
 
                     <img src="{{ asset('storage/' . $asset->photo) }}"
                          alt="{{ $asset->asset_name }}"
+                         loading="lazy"
+                         decoding="async"
                          class="item-image">
 
                 @else
@@ -483,6 +485,20 @@
 
             <div class="detail-grid">
 
+                <div class="detail-box" style="grid-column: 1 / -1">
+                    <div class="detail-label">Location Stock Allocation</div>
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm mb-0">
+                            <thead><tr><th>Location</th><th>Quantity</th><th>Reserved</th><th>Borrowed</th><th>Available</th></tr></thead>
+                            <tbody>
+                            @foreach($asset->locations as $location)
+                                <tr><td>{{ $location->name }}</td><td>{{ $location->pivot->quantity }}</td><td>{{ $location->pivot->reserved_quantity }}</td><td>{{ $location->pivot->borrowed_quantity }}</td><td>{{ max(0, $location->pivot->quantity - $location->pivot->reserved_quantity - $location->pivot->borrowed_quantity) }}</td></tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
                 <div class="detail-box">
                     <div class="detail-label">
                         Current Stock
@@ -738,6 +754,7 @@
                         <tr>
                             <th>Movement No.</th>
                             <th>Date</th>
+                            <th>Transfer Number</th>
                             <th>Type</th>
                             <th>Quantity</th>
                             <th>Stock Before</th>
@@ -1030,6 +1047,8 @@
                             <th>Date</th>
                             <th>From Location</th>
                             <th>To Location</th>
+                            <th>Quantity</th>
+                            <th>Status</th>
                             <th>From User</th>
                             <th>To User</th>
                             <th>Notes</th>
@@ -1052,6 +1071,7 @@
                                         ->format('d M Y')
                                         ?? '-' }}
                                 </td>
+                                <td>@if($transfer->transfer_number)<a href="{{ route('asset-transfers.show',$transfer) }}">{{ $transfer->transfer_number }}</a>@else - @endif</td>
 
                                 <td>
                                     {{ $transfer->fromLocation->name ?? '-' }}
@@ -1060,6 +1080,8 @@
                                 <td>
                                     {{ $transfer->toLocation->name ?? '-' }}
                                 </td>
+                                <td>{{ $transfer->quantity ?? 1 }}</td>
+                                <td>{{ ucfirst($transfer->status ?? 'completed') }}</td>
 
                                 <td>
                                     {{ $transfer->fromUser->name ?? '-' }}
@@ -1078,7 +1100,7 @@
                         @empty
 
                             <tr>
-                                <td colspan="6"
+                                <td colspan="9"
                                     class="text-center py-5 text-muted">
 
                                     No transfer history found.
